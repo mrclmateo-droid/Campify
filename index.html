@@ -325,6 +325,8 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
 #chordPlaceView{flex:1; min-height:0; overflow:auto; padding:14px 16px 220px; font-family:var(--font-mono); font-size:16px; line-height:2.1; white-space:pre;}
 #chordPlaceView.hidden{display:none;}
 #chordPlaceView .cp-w{cursor:pointer; border-radius:4px;}
+#chordPlaceView .cp-end{opacity:.45; padding:0 4px;}
+#chordPlaceView .cp-end.sel{opacity:1;}
 #chordPlaceView .cp-w.sel{background:var(--accent, #4f8cff); color:#fff;}
 #chordPlaceView .cp-c{cursor:pointer; font-weight:700; color:var(--accent, #4f8cff); border-radius:4px;}
 #chordPlaceView .cp-c.sel{background:var(--accent, #4f8cff); color:#fff;}
@@ -1270,6 +1272,8 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
       <div style="font-size:15px; font-weight:650;">Letra y acordes</div>
       <div style="font-size:12px; color:var(--text-dim);" id="lyricsEditorSongTitle"></div>
     </div>
+    <button type="button" class="btn small" id="btnLyrUndo" title="Deshacer" disabled>↶</button>
+    <button type="button" class="btn small" id="btnLyrRedo" title="Rehacer" disabled style="margin-right:6px;">↷</button>
     <button type="button" class="btn small primary" id="btnToggleChordPlace" style="margin-right:6px;">🎸 Poner acordes</button>
     <button type="button" class="btn small" id="btnToggleSyllables">Sílabas</button>
   </div>
@@ -1295,6 +1299,8 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
       <div style="font-size:12px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="chartEditorSongTitle"></div>
     </div>
     <div style="display:flex; gap:8px; overflow-x:auto; flex:none;">
+      <button class="btn small" id="btnChartUndo" title="Deshacer" disabled>↶</button>
+      <button class="btn small" id="btnChartRedo" title="Rehacer" disabled>↷</button>
       <button class="btn small" id="btnChartModeToggle" title="Escribir como texto">Texto</button>
       <button class="btn small" id="btnGenerateChart" title="Generar desde la letra">Desde la letra</button>
       <button class="btn small" id="btnGenerateFromAudio" title="Escuchar el audio adjunto y marcar dónde cambia cada acorde" disabled>Desde audio</button>
@@ -3060,6 +3066,7 @@ function openChartEditorScreen(){
   document.getElementById('chartEditorSongTitle').textContent =
     document.getElementById('fTitle').value.trim() || 'Nueva canción';
   document.getElementById('chartEditorScreen').classList.remove('hidden');
+  histReset('chart');
   document.body.style.overflow = 'hidden';
   showChartGridMode();
   const s = ui.editingSongId ? state.songs.find(x=>x.id===ui.editingSongId) : null;
@@ -3776,6 +3783,7 @@ function openLyricsEditorScreen(){
   document.getElementById('fLyrics').readOnly = false;
   document.getElementById('lyricsEditorPane').appendChild(document.getElementById('fLyrics'));
   document.getElementById('lyricsEditorScreen').classList.remove('hidden');
+  histReset('lyr');
   document.body.style.overflow = 'hidden';
   const ta = document.getElementById('fLyrics');
   setTimeout(()=>{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
@@ -3791,6 +3799,40 @@ function closeLyricsEditorScreen(){
   document.getElementById('lyricsEditorScreen').classList.add('hidden');
   document.body.style.overflow = '';
 }
+/* ---- Undo / Redo for the two edit screens (lyrics+chords, chord chart) ----
+   Snapshots of the whole text. A light timer notices typing and any change made by the
+   tools (chord placement, transposing, import…); explicit notes are taken right before/after
+   chord placement so each tap is its own step. */
+const HIST = {
+  lyr:{ stack:[], i:-1, get:()=>document.getElementById('fLyrics').value,
+        set:v=>{ const ta=document.getElementById('fLyrics'); ta.value=v; ta.dispatchEvent(new Event('input',{bubbles:true})); if(typeof cpState!=='undefined' && cpState.on){ cpState.sel=null; cpRender(); } },
+        screen:'lyricsEditorScreen', undo:'btnLyrUndo', redo:'btnLyrRedo' },
+  chart:{ stack:[], i:-1, get:()=>document.getElementById('fChartText').value,
+        set:v=>{ document.getElementById('fChartText').value=v; if(typeof updateChartPreview==='function') updateChartPreview(); },
+        screen:'chartEditorScreen', undo:'btnChartUndo', redo:'btnChartRedo' }
+};
+function histButtons(h){
+  document.getElementById(h.undo).disabled = !(h.i > 0);
+  document.getElementById(h.redo).disabled = !(h.i < h.stack.length-1);
+}
+function histReset(key){ const h=HIST[key]; h.stack=[h.get()]; h.i=0; histButtons(h); }
+function histNote(key){
+  const h=HIST[key], v=h.get();
+  if(h.stack[h.i]===v) return;
+  h.stack = h.stack.slice(0,h.i+1); h.stack.push(v);
+  if(h.stack.length>150) h.stack.shift();
+  h.i = h.stack.length-1; histButtons(h);
+}
+function histMove(key, d){
+  const h=HIST[key]; histNote(key);
+  const ni=h.i+d; if(ni<0 || ni>=h.stack.length) return;
+  h.i=ni; h.set(h.stack[ni]); histButtons(h);
+}
+setInterval(()=>{ Object.keys(HIST).forEach(k=>{ if(!document.getElementById(HIST[k].screen).classList.contains('hidden')) histNote(k); }); }, 400);
+document.getElementById('btnLyrUndo').addEventListener('click', ()=>histMove('lyr',-1));
+document.getElementById('btnLyrRedo').addEventListener('click', ()=>histMove('lyr',1));
+document.getElementById('btnChartUndo').addEventListener('click', ()=>histMove('chart',-1));
+document.getElementById('btnChartRedo').addEventListener('click', ()=>histMove('chart',1));
 /* ---- "Poner acordes": tap a word (or a "+" slot on an instrumental line), tap a chord ----
    sel = {kind:'lyr', line, col}  -> chord goes on the line above that lyric word
        | {kind:'inst', line, col} -> chord-only line (intro/solo); col=null appends, otherwise edits that chord */
@@ -3855,8 +3897,10 @@ function cpDiatonicChips(){
 }
 function cpWriteLines(lines){
   const ta=document.getElementById('fLyrics');
+  histNote('lyr');
   ta.value = lines.join('\n');
   ta.dispatchEvent(new Event('input',{bubbles:true}));
+  histNote('lyr');
 }
 function cpRender(){
   const view=document.getElementById('chordPlaceView');
@@ -3898,7 +3942,9 @@ function cpRender(){
       out += `<span class="cp-w${isSel?' sel':''}" data-l="${i}" data-col="${m.index}">${escapeHtml(m[0])}</span>`;
       pos=m.index+m[0].length;
     }
-    return out + escapeHtml(line.slice(pos));
+    const endCol = line.replace(/\s+$/,'').length + 1;
+    const endSel = sel && sel.kind==='lyr' && sel.line===i && sel.col===endCol;
+    return out + escapeHtml(line.slice(pos).replace(/\s+$/,'')) + ` <span class="cp-w cp-end${endSel?' sel':''}" data-l="${i}" data-col="${endCol}" title="Acorde al final de la frase">＋</span>`;
   }).join('\n');
   view.innerHTML = html;
   cpRenderPalette(selTok);
@@ -6129,6 +6175,7 @@ function buildQueue(startSongId, tracklistId){
 }
 
 function openPresent(songId, tracklistId){
+  ui.presentOrigin = tracklistId ? { tracklistId } : null; // where the X should return to
   const targetId = songId || state.settings.lastSongId || (state.songs[0] && state.songs[0].id);
   if(!targetId){ toast('Crea una canción primero'); switchView('editor'); return; }
   const {queue, tracklistId: usedTl} = buildQueue(targetId, tracklistId);
@@ -6778,7 +6825,13 @@ document.getElementById('btnExitPresent').addEventListener('click', ()=>{
 });
 function closePresent(){
   closePresentSilently();
-  switchView('library');
+  const o = ui.presentOrigin;
+  if(o && o.tracklistId && state.tracklists.some(t=>t.id===o.tracklistId)){
+    switchView('tracklists');
+    openTracklistDetail(o.tracklistId); // back to the setlist you were in, not the start
+  } else {
+    switchView('library');
+  }
 }
 function closePresentSilently(){
   presentEl.classList.add('hidden');
