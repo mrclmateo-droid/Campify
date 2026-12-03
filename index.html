@@ -328,7 +328,7 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
 #chordPlaceView .cp-w.sel{background:var(--accent, #4f8cff); color:#fff;}
 #chordPlaceView .cp-c{cursor:pointer; font-weight:700; color:var(--accent, #4f8cff); border-radius:4px;}
 #chordPlaceView .cp-c.sel{background:var(--accent, #4f8cff); color:#fff;}
-#chordPalette{position:absolute; left:0; right:0; bottom:0; z-index:5; background:var(--bg-elev); border-top:1px solid var(--border); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px;}
+#chordPalette{max-height:60%; overflow-y:auto; position:absolute; left:0; right:0; bottom:0; z-index:5; background:var(--bg-elev); border-top:1px solid var(--border); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px;}
 #chordPalette.hidden{display:none;}
 #chordPalette .cp-row{display:flex; gap:6px; overflow-x:auto; flex-wrap:nowrap;}
 #chordPalette .cp-row button{flex:none; min-width:46px; min-height:44px; padding:0 12px; font-size:17px; font-weight:650; border:1px solid var(--border); background:var(--bg); color:var(--text); border-radius:10px;}
@@ -3780,8 +3780,13 @@ function closeLyricsEditorScreen(){
   document.getElementById('lyricsEditorScreen').classList.add('hidden');
   document.body.style.overflow = '';
 }
-/* ---- "Poner acordes": tap a word, tap a chord, it lands aligned above the word ---- */
-const cpState = { on:false, sel:null /* {line,col} of a lyric word */, recent:[] };
+/* ---- "Poner acordes": tap a word (or a "+" slot on an instrumental line), tap a chord ----
+   sel = {kind:'lyr', line, col}  -> chord goes on the line above that lyric word
+       | {kind:'inst', line, col} -> chord-only line (intro/solo); col=null appends, otherwise edits that chord */
+const cpState = { on:false, sel:null, recent:[], more:false };
+const CP_LABEL_RE = /^\s*(\[[^\]]+\]|[A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]{2,25}:)\s*$/;
+function cpIsLabel(l){ return CP_LABEL_RE.test(l||''); }
+function cpIsLyric(l){ return !!(l && l.trim()) && !isChordLine(l) && !cpIsLabel(l); }
 function cpTokens(line){ const out=[]; const re=/\S+/g; let m; while((m=re.exec(line))) out.push({col:m.index, txt:m[0]}); return out; }
 function cpBuildChordLine(tokens){
   tokens.sort((a,b)=>a.col-b.col);
@@ -3793,7 +3798,6 @@ function cpBuildChordLine(tokens){
   });
   return out;
 }
-// lines: array (mutated). Returns the (possibly shifted) lyric line index.
 function cpPlaceChord(lines, lyr, col, chord){
   let chordIdx = lyr-1;
   if(!(chordIdx>=0 && isChordLine(lines[chordIdx]))){
@@ -3810,17 +3814,32 @@ function cpChordAt(lines, lyr, col){
   if(!(ci>=0 && isChordLine(lines[ci]))) return null;
   return cpTokens(lines[ci]).find(t=>col>=t.col && col<t.col+t.txt.length) || null;
 }
+function cpSelTok(lines){
+  const sel=cpState.sel; if(!sel) return null;
+  if(sel.kind==='inst'){
+    if(!isChordLine(lines[sel.line]||'')) return null;
+    const toks = cpTokens(lines[sel.line]);
+    if(sel.col==null) return toks[toks.length-1] || null; // append mode: variants/remove act on the last chord added
+    return toks.find(t=>sel.col>=t.col && sel.col<t.col+t.txt.length) || null;
+  }
+  return cpChordAt(lines, sel.line, sel.col);
+}
 function cpKeyInfo(){
   let k = parseKeyLabel(document.getElementById('fKey').value);
   if(!k){ try{ k = parseKeyLabel(detectKey(document.getElementById('fLyrics').value)); }catch(e){} }
   return k;
+}
+function cpKeyLabel(k){
+  if(!k) return '';
+  const flats = [5,10,3,8,1,6].includes(k.tonic) || (k.isMinor && [2,7,0].includes(k.tonic));
+  return (flats?NOTES_FLAT:NOTES_SHARP)[k.tonic] + (k.isMinor?'m':'');
 }
 function cpDiatonicChips(){
   const k = cpKeyInfo();
   if(!k) return ['C','Dm','Em','F','G','Am','Bdim'];
   const flats = [5,10,3,8,1,6].includes(k.tonic) || (k.isMinor && [2,7,0].includes(k.tonic));
   const names = flats ? NOTES_FLAT : NOTES_SHARP;
-  const degs = k.isMinor ? [[0,'m'],[3,''],[5,'m'],[7,'m'],[7,''],[8,''],[10,''],[2,'dim']] : [[0,''],[2,'m'],[4,'m'],[5,''],[7,''],[9,'m'],[11,'dim']];
+  const degs = k.isMinor ? [[0,'m'],[2,'dim'],[3,''],[5,'m'],[7,'m'],[7,''],[8,''],[10,'']] : [[0,''],[2,'m'],[4,'m'],[5,''],[7,''],[9,'m'],[11,'dim']];
   return degs.map(([o,q])=>names[(k.tonic+o)%12]+q);
 }
 function cpWriteLines(lines){
@@ -3832,43 +3851,74 @@ function cpRender(){
   const view=document.getElementById('chordPlaceView');
   const lines=document.getElementById('fLyrics').value.split('\n');
   const sel=cpState.sel;
-  const selTok = sel ? cpChordAt(lines, sel.line, sel.col) : null;
-  view.innerHTML = lines.map((line,i)=>{
-    if(!line.trim()) return '&nbsp;';
+  const selTok = cpSelTok(lines);
+  let html = `<div style="white-space:normal; margin-bottom:12px;"><button type="button" class="btn small" id="cpAddInst">＋ Parte instrumental (intro, solo…)</button></div>`;
+  html += lines.map((line,i)=>{
+    const slotSel = sel && sel.kind==='inst' && sel.line===i && sel.col==null;
+    if(!line.trim()){
+      if(i>0 && cpIsLabel(lines[i-1])) return `<span class="cp-c cp-slot${slotSel?' sel':''}" data-inst="${i}">＋ acorde</span>`;
+      return '&nbsp;';
+    }
     if(isChordLine(line)){
+      const lyricBelow = cpIsLyric(lines[i+1]);
       let out='', pos=0;
       cpTokens(line).forEach(t=>{
         out += ' '.repeat(Math.max(0,t.col-pos));
-        const isSel = sel && sel.line===i+1 && selTok && selTok.col===t.col;
-        out += `<span class="cp-c${isSel?' sel':''}" data-cl="${i}" data-col="${t.col}">${escapeHtml(t.txt)}</span>`;
+        let isSel=false, attrs;
+        if(lyricBelow){
+          isSel = sel && sel.kind==='lyr' && sel.line===i+1 && selTok && selTok.col===t.col;
+          attrs = `data-cl="${i}" data-col="${t.col}"`;
+        } else {
+          isSel = sel && sel.kind==='inst' && sel.line===i && selTok && selTok.col===t.col;
+          attrs = `data-ci="${i}" data-col="${t.col}"`;
+        }
+        out += `<span class="cp-c${isSel?' sel':''}" ${attrs}>${escapeHtml(t.txt)}</span>`;
         pos=t.col+t.txt.length;
       });
+      if(!lyricBelow) out += `  <span class="cp-c cp-slot${slotSel?' sel':''}" data-inst="${i}">＋</span>`;
       return out;
     }
+    if(cpIsLabel(line)) return `<span style="color:var(--text-dim)">${escapeHtml(line)}</span>`;
     let out='', pos=0;
     const re=/\S+/g; let m;
     while((m=re.exec(line))){
       out += escapeHtml(line.slice(pos,m.index));
-      const isSel = sel && sel.line===i && sel.col>=m.index && sel.col<m.index+m[0].length;
+      const isSel = sel && sel.kind==='lyr' && sel.line===i && sel.col>=m.index && sel.col<m.index+m[0].length;
       out += `<span class="cp-w${isSel?' sel':''}" data-l="${i}" data-col="${m.index}">${escapeHtml(m[0])}</span>`;
       pos=m.index+m[0].length;
     }
     return out + escapeHtml(line.slice(pos));
   }).join('\n');
+  view.innerHTML = html;
   cpRenderPalette(selTok);
 }
+const CP_NATURALS = ['C','D','E','F','G','A','B'];
+const CP_ACCID = ['C#','D#','F#','G#','A#','Db','Eb','Gb','Ab','Bb'];
+const CP_MODS = [['','mayor'],['m','menor'],['7','7'],['m7','m7'],['maj7','maj7'],['sus4','sus4'],['sus2','sus2'],['add9','add9'],['6','6'],['9','9'],['dim','dim'],['aug','aug'],['m7b5','m7b5']];
 function cpRenderPalette(selTok){
   const pal=document.getElementById('chordPalette');
   if(!cpState.sel){
-    pal.innerHTML='<div class="cp-hint">Tocá una palabra de la letra para ponerle un acorde. Tocá un acorde azul para cambiarlo o quitarlo.</div>';
+    pal.innerHTML='<div class="cp-hint">Tocá una palabra de la letra para ponerle un acorde, o <b>＋ Parte instrumental</b> para una intro o solo sin letra. Tocá un acorde azul para cambiarlo o quitarlo.</div>';
     return;
   }
+  const k = cpKeyInfo();
+  const label = cpKeyLabel(k);
   const chips = cpDiatonicChips();
   const rec = cpState.recent.filter(c=>!chips.includes(c)).slice(0,6);
-  const mods = [['','mayor'],['m','m'],['7','7'],['m7','m7'],['maj7','maj7'],['sus4','sus4'],['add9','add9']];
+  const keyOpts = ['<option value="">Tono: auto'+(label?' ('+label+')':'')+'</option>']
+    .concat(NOTES_SHARP.flatMap((n,i)=>[n,n+'m']).map(n=>`<option value="${n}" ${document.getElementById('fKey').value.trim()===n?'selected':''}>${n}</option>`)).join('');
   pal.innerHTML = `
-    <div class="cp-row">${chips.concat(rec).map(c=>`<button type="button" data-chord="${c}">${c}</button>`).join('')}</div>
-    <div class="cp-row mods">${mods.map(([suf,l])=>`<button type="button" data-suf="${suf}" ${selTok?'':'disabled'}>${l}</button>`).join('')}</div>
+    <div class="cp-row" style="align-items:center;">
+      <select id="cpKey" style="flex:none; min-height:40px; font-size:15px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:0 8px;">${keyOpts}</select>
+      <span class="cp-hint" style="flex:none;">${label?'Escala de '+label:'Elegí un tono'}</span>
+      <button type="button" id="cpMore" style="margin-left:auto;">${cpState.more?'− Menos':'＋ Más'}</button>
+    </div>
+    <div class="cp-row">${chips.map(c=>`<button type="button" data-chord="${c}">${c}</button>`).join('')}${rec.map(c=>`<button type="button" data-chord="${c}" style="opacity:.8;">${c}</button>`).join('')}</div>
+    ${cpState.more ? `
+      <div class="cp-row">${CP_NATURALS.map(c=>`<button type="button" data-chord="${c}">${c}</button>`).join('')}</div>
+      <div class="cp-row">${CP_ACCID.map(c=>`<button type="button" data-chord="${c}">${c}</button>`).join('')}</div>` : ''}
+    <div class="cp-hint" style="margin-top:-2px;">Variantes del acorde elegido:</div>
+    <div class="cp-row mods">${CP_MODS.map(([suf,l])=>`<button type="button" data-suf="${suf}" ${selTok?'':'disabled'}>${l}</button>`).join('')}</div>
     <div class="cp-row" style="gap:6px;">
       <input type="text" id="cpCustom" placeholder="Otro (ej. F#m7, C/E)" autocomplete="off" autocapitalize="off">
       <button type="button" id="cpAddCustom">Poner</button>
@@ -3880,27 +3930,76 @@ function cpApply(chord){
   const ta=document.getElementById('fLyrics');
   const lines=ta.value.split('\n');
   const sel=cpState.sel; if(!sel) return;
-  const newLyr = cpPlaceChord(lines, sel.line, sel.col, chord);
-  // keep the selection on the same word: its col is the same, line may have shifted
-  cpState.sel = { line:newLyr, col:sel.col };
+  if(sel.kind==='inst'){
+    const cur = isChordLine(lines[sel.line]||'') ? cpTokens(lines[sel.line]) : [];
+    if(sel.col==null){
+      if(!chord) return;
+      const len = cur.length ? lines[sel.line].replace(/\s+$/,'').length : 0;
+      cur.push({col: cur.length ? len+2 : 0, txt:chord});
+    } else {
+      const idx = cur.findIndex(t=>sel.col>=t.col && sel.col<t.col+t.txt.length);
+      if(idx<0) return;
+      if(chord) cur[idx].txt=chord; else { cur.splice(idx,1); cpState.sel={kind:'inst',line:sel.line,col:null}; }
+      if(chord){ const before=cur.slice(0,idx).map(t=>t.txt.length+2).reduce((x,y)=>x+y,0); sel.col=before; cpState.sel={kind:'inst',line:sel.line,col:before}; }
+    }
+    lines[sel.line] = cur.length ? cur.sort((x,y)=>x.col-y.col).map(t=>t.txt).join('  ') : '';
+    if(sel.col==null) cpState.sel={kind:'inst',line:sel.line,col:null};
+  } else {
+    const newLyr = cpPlaceChord(lines, sel.line, sel.col, chord);
+    cpState.sel = { kind:'lyr', line:newLyr, col:sel.col };
+  }
   if(chord){ cpState.recent = [chord].concat(cpState.recent.filter(c=>c!==chord)).slice(0,8); }
   cpWriteLines(lines);
   cpRender();
 }
-function cpWordStartFor(lines, line, col){
-  const re=/\S+/g; let m; const l=lines[line]||'';
-  while((m=re.exec(l))) if(col>=m.index && col<m.index+m[0].length) return m.index;
-  return col;
+// In append mode the variants/remove buttons act on the last chord of the line.
+function cpOnTok(t, fn){
+  const sel=cpState.sel;
+  if(sel && sel.kind==='inst' && sel.col==null){ sel.col=t.col; fn(); if(cpState.sel && cpState.sel.kind==='inst') cpState.sel.col=null; cpRender(); }
+  else fn();
 }
 function cpSelectNext(){
   const lines=document.getElementById('fLyrics').value.split('\n');
   const sel=cpState.sel; if(!sel) return;
-  let li=sel.line, col=sel.col;
-  const nextIn=(i,after)=>{ if(isChordLine(lines[i])||!lines[i].trim()) return null; const re=/\S+/g; let m; while((m=re.exec(lines[i]))) if(m.index>after) return m.index; return null; };
+  let li=sel.line, col = sel.kind==='lyr' ? sel.col : -1;
+  if(sel.kind==='inst') li++;
+  const nextIn=(i,after)=>{ if(!cpIsLyric(lines[i])) return null; const re=/\S+/g; let m; while((m=re.exec(lines[i]))) if(m.index>after) return m.index; return null; };
   let n = nextIn(li,col);
   while(n===null){ li++; if(li>=lines.length) return; n = nextIn(li,-1); }
-  cpState.sel={line:li,col:n}; cpRender();
+  cpState.sel={kind:'lyr',line:li,col:n}; cpRender();
   const el=document.querySelector('#chordPlaceView .cp-w.sel'); if(el) el.scrollIntoView({block:'center',behavior:'smooth'});
+}
+function cpShiftRoot(chord, semis, preferFlat){
+  const m=chord.match(CHORD_TOKEN_RE); if(!m) return chord;
+  const idx=(NOTE_INDEX[m[1]+m[2]]+semis+12)%12;
+  return (preferFlat?NOTES_FLAT:NOTES_SHARP)[idx] + m[3] + (m[4]||'');
+}
+function cpAddInstSheet(){
+  const opts=['Intro','Interludio','Solo','Puente','Final','Otra parte'];
+  openSheetHtml(`
+    <h2>Parte instrumental</h2>
+    <div class="hint" style="margin:-4px 0 8px;">Agrega una línea solo de acordes (sin letra). Después tocás ＋ para ir sumando acordes.</div>
+    <div class="picker-list">${opts.map(o=>`<div class="picker-row" data-inst-name="${o}" style="cursor:pointer;"><div class="info"><div class="t">${o}</div><div class="a">${o==='Intro'?'Al principio de la canción':(cpState.sel?'Después de la línea elegida':'Al final de la canción')}</div></div></div>`).join('')}</div>
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button></div>`);
+  document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.querySelectorAll('[data-inst-name]').forEach(r=>r.addEventListener('click', ()=>{
+    const name=r.dataset.instName;
+    const ta=document.getElementById('fLyrics');
+    let lines = ta.value.length ? ta.value.split('\n') : [];
+    let at;
+    if(name==='Intro') at=0;
+    else if(cpState.sel){ at=cpState.sel.line+1; while(at<lines.length && lines[at].trim()) at++; }
+    else { at=lines.length; }
+    const block = name==='Intro' ? ['['+name+']','',''] : (at>0 ? ['','['+name+']',''] : ['['+name+']','','']);
+    const slotOffset = block.indexOf('', block.findIndex(x=>x.startsWith('[')));
+    // a trailing blank separator is only needed when something follows
+    const tail = (at>=lines.length) ? block.slice(0,slotOffset+1) : block;
+    lines.splice(at,0,...tail);
+    cpState.sel={kind:'inst', line: at+slotOffset, col:null};
+    cpWriteLines(lines);
+    closeSheet();
+    cpRender();
+  }));
 }
 function cpToggle(on){
   cpState.on = on===undefined ? !cpState.on : on;
@@ -3912,26 +4011,33 @@ function cpToggle(on){
 }
 document.getElementById('btnToggleChordPlace').addEventListener('click', ()=>cpToggle());
 document.getElementById('chordPlaceView').addEventListener('click', e=>{
+  if(e.target.closest('#cpAddInst')){ cpAddInstSheet(); return; }
   const w=e.target.closest('.cp-w');
-  if(w){ cpState.sel={line:+w.dataset.l, col:+w.dataset.col}; cpRender(); return; }
+  if(w){ cpState.sel={kind:'lyr', line:+w.dataset.l, col:+w.dataset.col}; cpRender(); return; }
+  const slot=e.target.closest('[data-inst]');
+  if(slot){ cpState.sel={kind:'inst', line:+slot.dataset.inst, col:null}; cpRender(); return; }
+  const ci=e.target.closest('[data-ci]');
+  if(ci){ cpState.sel={kind:'inst', line:+ci.dataset.ci, col:+ci.dataset.col}; cpRender(); return; }
   const c=e.target.closest('.cp-c');
-  if(c){
-    const lines=document.getElementById('fLyrics').value.split('\n');
-    const ci=+c.dataset.cl, col=+c.dataset.col;
-    // the lyric line this chord sits on is the next non-blank line below it
-    cpState.sel={line:ci+1, col}; cpRender();
+  if(c && c.dataset.cl!==undefined){ cpState.sel={kind:'lyr', line:+c.dataset.cl+1, col:+c.dataset.col}; cpRender(); }
+});
+document.getElementById('chordPalette').addEventListener('change', e=>{
+  if(e.target.id==='cpKey'){
+    const fk=document.getElementById('fKey'); fk.value=e.target.value;
+    fk.dispatchEvent(new Event('input',{bubbles:true})); cpRender();
   }
 });
 document.getElementById('chordPalette').addEventListener('click', e=>{
   const b=e.target.closest('button'); if(!b || b.disabled) return;
+  if(b.id==='cpMore'){ cpState.more=!cpState.more; cpRender(); return; }
   if(b.dataset.chord){ cpApply(b.dataset.chord); return; }
   if(b.dataset.suf!==undefined){
     const lines=document.getElementById('fLyrics').value.split('\n');
-    const t=cpChordAt(lines, cpState.sel.line, cpState.sel.col); if(!t) return;
+    const t=cpSelTok(lines); if(!t) return;
     const m=t.txt.match(CHORD_TOKEN_RE); if(!m) return;
-    cpApply(m[1]+m[2]+b.dataset.suf+(m[4]||'')); return;
+    cpOnTok(t, ()=>cpApply(m[1]+m[2]+b.dataset.suf+(m[4]||''))); return;
   }
-  if(b.id==='cpRemove'){ cpApply(null); return; }
+  if(b.id==='cpRemove'){ const lines=document.getElementById('fLyrics').value.split('\n'); const t=cpSelTok(lines); if(t) cpOnTok(t, ()=>cpApply(null)); return; }
   if(b.id==='cpNext'){ cpSelectNext(); return; }
   if(b.id==='cpAddCustom'){
     const v=document.getElementById('cpCustom').value.trim();
