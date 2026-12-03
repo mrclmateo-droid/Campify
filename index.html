@@ -1028,7 +1028,7 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
             <svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg> Abrir editor
           </button>
         </div>
-        <textarea id="fLyrics" spellcheck="false" placeholder="Am              F&#10;Hoy quiero volver a encontrarte&#10;C               G&#10;aunque la noche vuelva a caer"></textarea>
+        <textarea id="fLyrics" readonly spellcheck="false" placeholder="Am              F&#10;Hoy quiero volver a encontrarte&#10;C               G&#10;aunque la noche vuelva a caer"></textarea>
       </div>
       <div class="row" style="gap:8px; margin-bottom:14px;">
         <button type="button" class="btn" id="btnAssignVoices">
@@ -3768,13 +3768,19 @@ lyricsFieldHome.insertBefore(lyricsFieldAnchor, document.getElementById('fLyrics
 function openLyricsEditorScreen(){
   document.getElementById('lyricsEditorSongTitle').textContent =
     document.getElementById('fTitle').value.trim() || 'Nueva canción';
+  document.getElementById('fLyrics').readOnly = false;
   document.getElementById('lyricsEditorPane').appendChild(document.getElementById('fLyrics'));
   document.getElementById('lyricsEditorScreen').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
   const ta = document.getElementById('fLyrics');
   setTimeout(()=>{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
 }
+// In the small form the lyrics box is view-only: tapping it opens the full editor.
+document.getElementById('fLyrics').addEventListener('click', ()=>{
+  if(document.getElementById('fLyrics').readOnly) openLyricsEditorScreen();
+});
 function closeLyricsEditorScreen(){
+  document.getElementById('fLyrics').readOnly = true;
   if(typeof cpToggle==='function' && cpState.on) cpToggle(false);
   lyricsFieldHome.insertBefore(document.getElementById('fLyrics'), lyricsFieldAnchor.nextSibling);
   document.getElementById('lyricsEditorScreen').classList.add('hidden');
