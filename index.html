@@ -7070,6 +7070,10 @@ document.addEventListener('visibilitychange', ()=>{
 const PDF_CHORD_RE = /^[A-G](#|b|\u266f|\u266d)?(?:maj|min|dim|aug|sus|add|m|M|#|b|\u266f|\u266d|\d)*(\/[A-G](#|b|\u266f|\u266d)?)?$/;
 function pdfNormalizeChordText(s){ return s.replace(/\u266d/g,'b').replace(/\u266f/g,'#'); }
 function pdfIsChordTok(t){ return PDF_CHORD_RE.test(t); }
+// Loose quality fragments ("m", "7", "maj7", "sus4"…) that some PDFs set as a separate,
+// slightly shifted text run next to the chord root ("C#" + "m" -> "C#m").
+const PDF_CHORD_SUFFIX_RE = /^(?:m|M|maj7?|min|dim|aug|sus[24]?|add\d+|\d{1,2}|m7|m6|m9|7sus4)$/;
+function pdfIsChordSuffix(t){ return PDF_CHORD_SUFFIX_RE.test(t); }
 function pdfIsChordRow(toks){ return toks.length>0 && toks.every(pdfIsChordTok); }
 function pdfMedian(arr){ const s=[...arr].sort((a,b)=>a-b); return s.length ? s[Math.floor(s.length/2)] : 7; }
 // Different chord-chart apps export at different font sizes (14pt worked for
@@ -7082,9 +7086,15 @@ function pdfDetectBodySize(words){
   words.forEach(w=>{
     const s = Math.round(w.size);
     if(s <= 7 || s >= 18) return;
+    if(pdfIsChordTok(w.text)) return; // chords may be set smaller than the lyrics (Songsterr): count lyric words only
     counts[s] = (counts[s]||0) + 1;
   });
   let best = null, bestCount = 0;
+  Object.entries(counts).forEach(([s,c])=>{ if(c>bestCount){ bestCount=c; best=Number(s); } });
+  if(best) return best;
+  // no prose at all (chord-only page): fall back to the most common size
+  Object.keys(counts).forEach(k=>delete counts[k]);
+  words.forEach(w=>{ const s=Math.round(w.size); if(s>7 && s<18) counts[s]=(counts[s]||0)+1; });
   Object.entries(counts).forEach(([s,c])=>{ if(c>bestCount){ bestCount=c; best=Number(s); } });
   return best || 14;
 }
@@ -7135,7 +7145,7 @@ function pdfExtractChordChart(pages){
       .map(w => ({ text: pdfNormalizeChordText(w.str), x0:w.x0, x1:w.x1, top:w.top, size:w.size }));
 
     if(pnum===0){
-      const topWords = words.filter(w=>w.top < 60 && Math.round(w.size) > 8);
+      const topWords = words.filter(w=>w.top < 100 && Math.round(w.size) > 8);
       const titleSize = topWords.length ? Math.max(...topWords.map(w=>Math.round(w.size))) : 20;
       const titleWords = words.filter(w=>Math.round(w.size)===titleSize).sort((a,b)=>a.x0-b.x0);
       headerTitle = titleWords.map(w=>w.text).join(' ');
@@ -7152,7 +7162,23 @@ function pdfExtractChordChart(pages){
     const tinyTops = words.filter(w=>w.size<=8.5 && w.top<150).map(w=>w.top);
     const bodyStart = tinyTops.length ? Math.max(...tinyTops)+8 : -1;
     const bodySize = pdfDetectBodySize(words);
-    const bodyWords = words.filter(w=>Math.round(w.size)===bodySize && w.top>=bodyStart);
+    // Chords set a bit smaller than the lyrics (Songsterr PDFs: 10.5pt over 14.5pt) are body content too.
+    const bodyWords = words.filter(w=> w.top>=bodyStart && (Math.round(w.size)===bodySize ||
+      ((pdfIsChordTok(w.text) || pdfIsChordSuffix(w.text)) && w.size>=bodySize-6 && w.size<=bodySize+0.6)));
+    // Glue chord-quality fragments that sit in a different row (slightly lower/higher) back onto their root.
+    {
+      const chordsW = bodyWords.filter(w=>pdfIsChordTok(w.text));
+      const tol = (pdfMedian(bodyWords.map(w=>(w.x1-w.x0)/Math.max(w.text.length,1))) || 7);
+      for(let k=bodyWords.length-1; k>=0; k--){
+        const f = bodyWords[k];
+        if(!pdfIsChordSuffix(f.text) || pdfIsChordTok(f.text)) continue;
+        const root = chordsW.find(c=> c!==f && f.x0 - c.x1 > -tol*0.6 && f.x0 - c.x1 < tol*1.6 && Math.abs(f.top - c.top) > 0.2 && Math.abs(f.top - c.top) < Math.max(bodySize*1.8, 14));
+        if(root && pdfIsChordTok(root.text + f.text)){
+          root.text += f.text; root.x1 = Math.max(root.x1, f.x1);
+          bodyWords.splice(k,1);
+        }
+      }
+    }
     if(!bodyWords.length) return;
 
     const widths = bodyWords.map(w=>(w.x1-w.x0)/Math.max(w.text.length,1));
@@ -7838,6 +7864,8 @@ function openPdfReviewSheet(parsed, hintText){
 // Lines from the relay carry chords inline as ⟦Em⟧ at the spot where they sit
 // in the lyric. Turn each such line into a chord line + a lyric line, with the
 // chord starting at the same column as the lyric character it was placed on.
+// Some Songsterr chords arrive in two pieces ("C#" chord + "m" as plain text next to it).
+const SS_SUFFIX_RE = /^(m7|m6|m9|maj7|maj9|maj|min|dim|aug|sus[24]|add\d+|m|M|7|6|9)(?![A-Za-z])/;
 function inlineChordsToLines(rawText){
   const lines = (rawText||'').replace(/\r/g,'').split('\n');
   const out = [];
@@ -7846,16 +7874,40 @@ function inlineChordsToLines(rawText){
     if(!line.includes('\u27E6')){
       // a section title ("Intro", "Verse 1", "Chorus") can start the song
       if(!started && /^\s*(Intro|Verse|Verso|Chorus|Coro|Estribillo|Estrofa|Pre-?Chorus|Bridge|Puente|Outro|Solo)\b[^\n]{0,14}$/i.test(line)) started = true;
+      // a lone quality ("m", "7"…) on its own line belongs to a bare root on the chord line above
+      if(started && SS_SUFFIX_RE.test(line.trim()) && line.trim().replace(SS_SUFFIX_RE,'') === ''){
+        for(let k=out.length-1; k>=Math.max(0,out.length-3); k--){
+          if(!isChordLine(out[k])) continue;
+          const toks=[]; const re=/\S+/g; let mm; while((mm=re.exec(out[k]))) toks.push({i:mm.index,t:mm[0]});
+          const cand = toks.filter(x=>/^[A-G](#|b)$/.test(x.t)).pop() || toks.filter(x=>/^[A-G]$/.test(x.t)).pop();
+          if(cand){
+            const suf=line.trim(), end=cand.i+cand.t.length;
+            let rest=out[k].slice(end);
+            if(rest.startsWith(' ')){ const sp = rest.length - rest.trimStart().length; rest = rest.slice(Math.max(0, Math.min(suf.length, sp-1))); }
+            out[k] = out[k].slice(0,end) + suf + rest;
+            return;
+          }
+          break;
+        }
+      }
       if(started) out.push(line.trim());
       return;
     }
     let lyric = '', chords = '';
-    line.split(/(\u27E6[^\u27E7]*\u27E7)/).forEach(part=>{
+    const pieces = line.split(/(\u27E6[^\u27E7]*\u27E7)/);
+    pieces.forEach((part, pi)=>{
       const m = part.match(/^\u27E6([^\u27E7]*)\u27E7$/);
       if(m){
+        let name = m[1];
+        // quality that arrived as plain text right after the root: "C#" + "m" -> "C#m"
+        const nxt = pieces[pi+1];
+        if(nxt && !/^\u27E6/.test(nxt)){
+          const sm = nxt.match(SS_SUFFIX_RE);
+          if(sm && !name.includes('/') && isChordToken(name + sm[1])){ name += sm[1]; pieces[pi+1] = nxt.slice(sm[1].length); }
+        }
         if(chords.length >= lyric.length) chords += (chords ? ' ' : '');
         while(chords.length < lyric.length) chords += ' ';
-        chords += m[1];
+        chords += name;
       } else lyric += part;
     });
     lyric = lyric.replace(/^\s+/,'').replace(/\s+$/,'');
