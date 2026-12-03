@@ -7164,15 +7164,24 @@ function pdfExtractChordChart(pages){
     const bodySize = pdfDetectBodySize(words);
     // Chords set a bit smaller than the lyrics (Songsterr PDFs: 10.5pt over 14.5pt) are body content too.
     const bodyWords = words.filter(w=> w.top>=bodyStart && (Math.round(w.size)===bodySize ||
-      ((pdfIsChordTok(w.text) || pdfIsChordSuffix(w.text)) && w.size>=bodySize-6 && w.size<=bodySize+0.6)));
+      ((pdfIsChordTok(w.text) || pdfIsChordSuffix(w.text) || /^[#b]$/.test(w.text)) && w.size>=bodySize-6 && w.size<=bodySize+0.6)));
     // Glue chord-quality fragments that sit in a different row (slightly lower/higher) back onto their root.
     {
       const chordsW = bodyWords.filter(w=>pdfIsChordTok(w.text));
       const tol = (pdfMedian(bodyWords.map(w=>(w.x1-w.x0)/Math.max(w.text.length,1))) || 7);
+      // 1) lone sharp/flat signs first, so the quality can then follow them ("C" + "#" + "m")
+      for(let k=bodyWords.length-1; k>=0; k--){
+        const f = bodyWords[k];
+        if(!/^[#b]$/.test(f.text)) continue;
+        const root = chordsW.find(c=> c!==f && Math.abs(f.top-c.top)<1.5 && f.x0 - c.x1 > -tol*0.6 && f.x0 - c.x1 < tol*1.2 && /^[A-G]$/.test(c.text));
+        if(root){ root.text += f.text; root.x1 = Math.max(root.x1, f.x1); bodyWords.splice(k,1); }
+      }
       for(let k=bodyWords.length-1; k>=0; k--){
         const f = bodyWords[k];
         if(!pdfIsChordSuffix(f.text) || pdfIsChordTok(f.text)) continue;
-        const root = chordsW.find(c=> c!==f && f.x0 - c.x1 > -tol*0.6 && f.x0 - c.x1 < tol*1.6 && Math.abs(f.top - c.top) > 0.2 && Math.abs(f.top - c.top) < Math.max(bodySize*1.8, 14));
+        // a lyric-size "m" that shares its row with other words is just part of a lyric ("m"+"e"), not a chord quality
+        if(f.size >= bodySize-0.6 && bodyWords.some(o=>o!==f && Math.abs(o.top-f.top)<1.5)) continue;
+        const root = chordsW.find(c=> c!==f && f.x0 >= c.x0 - 1 && f.x0 - c.x1 < tol*1.6 && Math.abs(f.top - c.top) > 0.2 && Math.abs(f.top - c.top) < Math.max(bodySize*1.8, 14));
         if(root && pdfIsChordTok(root.text + f.text)){
           root.text += f.text; root.x1 = Math.max(root.x1, f.x1);
           bodyWords.splice(k,1);
