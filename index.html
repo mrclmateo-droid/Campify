@@ -322,6 +322,20 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
   padding:12px 14px; font-family:var(--font-mono); font-size:15px; line-height:1.9;
 }
 #syllablePanel.hidden{display:none;}
+#chordPlaceView{flex:1; min-height:0; overflow:auto; padding:14px 16px 220px; font-family:var(--font-mono); font-size:16px; line-height:2.1; white-space:pre;}
+#chordPlaceView.hidden{display:none;}
+#chordPlaceView .cp-w{cursor:pointer; border-radius:4px;}
+#chordPlaceView .cp-w.sel{background:var(--accent, #4f8cff); color:#fff;}
+#chordPlaceView .cp-c{cursor:pointer; font-weight:700; color:var(--accent, #4f8cff); border-radius:4px;}
+#chordPlaceView .cp-c.sel{background:var(--accent, #4f8cff); color:#fff;}
+#chordPalette{position:absolute; left:0; right:0; bottom:0; z-index:5; background:var(--bg-elev); border-top:1px solid var(--border); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px;}
+#chordPalette.hidden{display:none;}
+#chordPalette .cp-row{display:flex; gap:6px; overflow-x:auto; flex-wrap:nowrap;}
+#chordPalette .cp-row button{flex:none; min-width:46px; min-height:44px; padding:0 12px; font-size:17px; font-weight:650; border:1px solid var(--border); background:var(--bg); color:var(--text); border-radius:10px;}
+#chordPalette .cp-row.mods button{min-height:38px; font-size:14px; font-weight:600;}
+#chordPalette .cp-row button.danger{color:var(--danger,#e35a5a);}
+#chordPalette .cp-hint{font-size:12px; color:var(--text-dim);}
+#chordPalette input{flex:1; min-width:0; min-height:44px; font-size:16px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:0 10px;}
 .syl-line{display:flex; align-items:baseline; gap:10px; padding:2px 0;}
 .syl-line .syl-text{flex:1; min-width:0; white-space:pre-wrap; word-break:break-word;}
 .syl-line .syl-count{
@@ -1251,10 +1265,13 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
       <div style="font-size:15px; font-weight:650;">Letra y acordes</div>
       <div style="font-size:12px; color:var(--text-dim);" id="lyricsEditorSongTitle"></div>
     </div>
+    <button type="button" class="btn small primary" id="btnToggleChordPlace" style="margin-right:6px;">🎸 Poner acordes</button>
     <button type="button" class="btn small" id="btnToggleSyllables">Sílabas</button>
   </div>
-  <div class="chart-editor-body">
+  <div class="chart-editor-body" style="position:relative;">
     <div class="chart-editor-pane" id="lyricsEditorPane" style="flex:1;"></div>
+    <div id="chordPlaceView" class="hidden"></div>
+    <div id="chordPalette" class="hidden"></div>
     <div id="syllablePanel" class="hidden"></div>
   </div>
 </div>
@@ -3758,10 +3775,171 @@ function openLyricsEditorScreen(){
   setTimeout(()=>{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
 }
 function closeLyricsEditorScreen(){
+  if(typeof cpToggle==='function' && cpState.on) cpToggle(false);
   lyricsFieldHome.insertBefore(document.getElementById('fLyrics'), lyricsFieldAnchor.nextSibling);
   document.getElementById('lyricsEditorScreen').classList.add('hidden');
   document.body.style.overflow = '';
 }
+/* ---- "Poner acordes": tap a word, tap a chord, it lands aligned above the word ---- */
+const cpState = { on:false, sel:null /* {line,col} of a lyric word */, recent:[] };
+function cpTokens(line){ const out=[]; const re=/\S+/g; let m; while((m=re.exec(line))) out.push({col:m.index, txt:m[0]}); return out; }
+function cpBuildChordLine(tokens){
+  tokens.sort((a,b)=>a.col-b.col);
+  let out='', pos=0;
+  tokens.forEach(t=>{
+    let c=Math.max(t.col, pos ? pos+1 : 0);
+    out += ' '.repeat(Math.max(0,c-out.length)) + t.txt;
+    t.col=c; pos=out.length;
+  });
+  return out;
+}
+// lines: array (mutated). Returns the (possibly shifted) lyric line index.
+function cpPlaceChord(lines, lyr, col, chord){
+  let chordIdx = lyr-1;
+  if(!(chordIdx>=0 && isChordLine(lines[chordIdx]))){
+    lines.splice(lyr,0,''); chordIdx = lyr; lyr++;
+  }
+  const toks = cpTokens(lines[chordIdx]).filter(t=>!(col>=t.col && col<t.col+t.txt.length));
+  if(chord) toks.push({col, txt:chord});
+  const built = toks.length ? cpBuildChordLine(toks) : null;
+  if(built===null){ lines.splice(chordIdx,1); lyr--; } else lines[chordIdx]=built;
+  return lyr;
+}
+function cpChordAt(lines, lyr, col){
+  const ci=lyr-1;
+  if(!(ci>=0 && isChordLine(lines[ci]))) return null;
+  return cpTokens(lines[ci]).find(t=>col>=t.col && col<t.col+t.txt.length) || null;
+}
+function cpKeyInfo(){
+  let k = parseKeyLabel(document.getElementById('fKey').value);
+  if(!k){ try{ k = parseKeyLabel(detectKey(document.getElementById('fLyrics').value)); }catch(e){} }
+  return k;
+}
+function cpDiatonicChips(){
+  const k = cpKeyInfo();
+  if(!k) return ['C','Dm','Em','F','G','Am','Bdim'];
+  const flats = [5,10,3,8,1,6].includes(k.tonic) || (k.isMinor && [2,7,0].includes(k.tonic));
+  const names = flats ? NOTES_FLAT : NOTES_SHARP;
+  const degs = k.isMinor ? [[0,'m'],[3,''],[5,'m'],[7,'m'],[7,''],[8,''],[10,''],[2,'dim']] : [[0,''],[2,'m'],[4,'m'],[5,''],[7,''],[9,'m'],[11,'dim']];
+  return degs.map(([o,q])=>names[(k.tonic+o)%12]+q);
+}
+function cpWriteLines(lines){
+  const ta=document.getElementById('fLyrics');
+  ta.value = lines.join('\n');
+  ta.dispatchEvent(new Event('input',{bubbles:true}));
+}
+function cpRender(){
+  const view=document.getElementById('chordPlaceView');
+  const lines=document.getElementById('fLyrics').value.split('\n');
+  const sel=cpState.sel;
+  const selTok = sel ? cpChordAt(lines, sel.line, sel.col) : null;
+  view.innerHTML = lines.map((line,i)=>{
+    if(!line.trim()) return '&nbsp;';
+    if(isChordLine(line)){
+      let out='', pos=0;
+      cpTokens(line).forEach(t=>{
+        out += ' '.repeat(Math.max(0,t.col-pos));
+        const isSel = sel && sel.line===i+1 && selTok && selTok.col===t.col;
+        out += `<span class="cp-c${isSel?' sel':''}" data-cl="${i}" data-col="${t.col}">${escapeHtml(t.txt)}</span>`;
+        pos=t.col+t.txt.length;
+      });
+      return out;
+    }
+    let out='', pos=0;
+    const re=/\S+/g; let m;
+    while((m=re.exec(line))){
+      out += escapeHtml(line.slice(pos,m.index));
+      const isSel = sel && sel.line===i && sel.col>=m.index && sel.col<m.index+m[0].length;
+      out += `<span class="cp-w${isSel?' sel':''}" data-l="${i}" data-col="${m.index}">${escapeHtml(m[0])}</span>`;
+      pos=m.index+m[0].length;
+    }
+    return out + escapeHtml(line.slice(pos));
+  }).join('\n');
+  cpRenderPalette(selTok);
+}
+function cpRenderPalette(selTok){
+  const pal=document.getElementById('chordPalette');
+  if(!cpState.sel){
+    pal.innerHTML='<div class="cp-hint">Tocá una palabra de la letra para ponerle un acorde. Tocá un acorde azul para cambiarlo o quitarlo.</div>';
+    return;
+  }
+  const chips = cpDiatonicChips();
+  const rec = cpState.recent.filter(c=>!chips.includes(c)).slice(0,6);
+  const mods = [['','mayor'],['m','m'],['7','7'],['m7','m7'],['maj7','maj7'],['sus4','sus4'],['add9','add9']];
+  pal.innerHTML = `
+    <div class="cp-row">${chips.concat(rec).map(c=>`<button type="button" data-chord="${c}">${c}</button>`).join('')}</div>
+    <div class="cp-row mods">${mods.map(([suf,l])=>`<button type="button" data-suf="${suf}" ${selTok?'':'disabled'}>${l}</button>`).join('')}</div>
+    <div class="cp-row" style="gap:6px;">
+      <input type="text" id="cpCustom" placeholder="Otro (ej. F#m7, C/E)" autocomplete="off" autocapitalize="off">
+      <button type="button" id="cpAddCustom">Poner</button>
+      <button type="button" class="danger" id="cpRemove" ${selTok?'':'disabled'}>Quitar</button>
+      <button type="button" id="cpNext">Siguiente ▶</button>
+    </div>`;
+}
+function cpApply(chord){
+  const ta=document.getElementById('fLyrics');
+  const lines=ta.value.split('\n');
+  const sel=cpState.sel; if(!sel) return;
+  const newLyr = cpPlaceChord(lines, sel.line, sel.col, chord);
+  // keep the selection on the same word: its col is the same, line may have shifted
+  cpState.sel = { line:newLyr, col:sel.col };
+  if(chord){ cpState.recent = [chord].concat(cpState.recent.filter(c=>c!==chord)).slice(0,8); }
+  cpWriteLines(lines);
+  cpRender();
+}
+function cpWordStartFor(lines, line, col){
+  const re=/\S+/g; let m; const l=lines[line]||'';
+  while((m=re.exec(l))) if(col>=m.index && col<m.index+m[0].length) return m.index;
+  return col;
+}
+function cpSelectNext(){
+  const lines=document.getElementById('fLyrics').value.split('\n');
+  const sel=cpState.sel; if(!sel) return;
+  let li=sel.line, col=sel.col;
+  const nextIn=(i,after)=>{ if(isChordLine(lines[i])||!lines[i].trim()) return null; const re=/\S+/g; let m; while((m=re.exec(lines[i]))) if(m.index>after) return m.index; return null; };
+  let n = nextIn(li,col);
+  while(n===null){ li++; if(li>=lines.length) return; n = nextIn(li,-1); }
+  cpState.sel={line:li,col:n}; cpRender();
+  const el=document.querySelector('#chordPlaceView .cp-w.sel'); if(el) el.scrollIntoView({block:'center',behavior:'smooth'});
+}
+function cpToggle(on){
+  cpState.on = on===undefined ? !cpState.on : on;
+  const view=document.getElementById('chordPlaceView'), pal=document.getElementById('chordPalette'), pane=document.getElementById('lyricsEditorPane');
+  view.classList.toggle('hidden', !cpState.on); pal.classList.toggle('hidden', !cpState.on);
+  pane.style.display = cpState.on ? 'none' : '';
+  document.getElementById('btnToggleChordPlace').textContent = cpState.on ? '✏️ Texto' : '🎸 Poner acordes';
+  if(cpState.on){ cpState.sel=null; cpRender(); }
+}
+document.getElementById('btnToggleChordPlace').addEventListener('click', ()=>cpToggle());
+document.getElementById('chordPlaceView').addEventListener('click', e=>{
+  const w=e.target.closest('.cp-w');
+  if(w){ cpState.sel={line:+w.dataset.l, col:+w.dataset.col}; cpRender(); return; }
+  const c=e.target.closest('.cp-c');
+  if(c){
+    const lines=document.getElementById('fLyrics').value.split('\n');
+    const ci=+c.dataset.cl, col=+c.dataset.col;
+    // the lyric line this chord sits on is the next non-blank line below it
+    cpState.sel={line:ci+1, col}; cpRender();
+  }
+});
+document.getElementById('chordPalette').addEventListener('click', e=>{
+  const b=e.target.closest('button'); if(!b || b.disabled) return;
+  if(b.dataset.chord){ cpApply(b.dataset.chord); return; }
+  if(b.dataset.suf!==undefined){
+    const lines=document.getElementById('fLyrics').value.split('\n');
+    const t=cpChordAt(lines, cpState.sel.line, cpState.sel.col); if(!t) return;
+    const m=t.txt.match(CHORD_TOKEN_RE); if(!m) return;
+    cpApply(m[1]+m[2]+b.dataset.suf+(m[4]||'')); return;
+  }
+  if(b.id==='cpRemove'){ cpApply(null); return; }
+  if(b.id==='cpNext'){ cpSelectNext(); return; }
+  if(b.id==='cpAddCustom'){
+    const v=document.getElementById('cpCustom').value.trim();
+    if(!v) return;
+    if(!isChordToken(v)){ toast('No reconozco ese acorde'); return; }
+    cpApply(v);
+  }
+});
 /* ---- syllable panel: a live, read-only mirror with counts + tie marks ----
    Overrides (which ties are manually "broken") live only for the current
    editing session, keyed by line-index + junction-index — simplest option,
