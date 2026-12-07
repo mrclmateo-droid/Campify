@@ -575,6 +575,11 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
 .voice-row-chord{font-family:var(--font-mono); font-size:11px; color:var(--accent); font-weight:700; flex:none; width:36px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .voice-row-lyric{flex:1; font-family:var(--font-mono); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;}
 .voice-seg{flex:none;}
+.voice-row-words{align-items:flex-start;}
+.voice-words{flex:1; display:flex; flex-wrap:wrap; gap:6px; min-width:0;}
+.vw{font-family:var(--font-mono); font-size:14px; padding:6px 9px; min-height:36px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text);}
+.vw.vw-v1{background:var(--voice1); color:#04202c; border-color:transparent;}
+.vw.vw-v2{background:var(--voice2); color:#2c0416; border-color:transparent;}
 .voice-seg button{padding:6px 10px; font-size:12px; min-height:34px; min-width:34px;}
 .voice-seg button[data-v="v1"].active{background:var(--voice1); color:#04202c;}
 .voice-seg button[data-v="v2"].active{background:var(--voice2); color:#2c0416;}
@@ -663,6 +668,9 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
 .line.chord-line{color:var(--accent); font-weight:700; letter-spacing:.01em;}
 .hide-chords .chord-line{display:none;}
 .line.lyric-line{color:var(--text);}
+.line .vspan-v1{color:var(--voice1);}
+.line .vspan-v2{color:var(--voice2);}
+.line .vspan-both{color:var(--text);}
 .line.voice-v1{color:var(--voice1);}
 .line.voice-v2{color:var(--voice2);}
 .line.section-label{color:var(--text-faint); font-weight:700; text-transform:uppercase; letter-spacing:.06em; font-size:0.75em; margin-top:8px;}
@@ -2582,8 +2590,12 @@ function songHasLyrics(s){ return !!(s.lyrics && s.lyrics.trim()); }
 // Strips out the chord-lines, leaving just the words — for the "solo letra"
 // export option (reuses the same chord-line detector the colored-lyrics
 // renderer already relies on, so the two stay consistent).
+// A "voice ruler" is an invisible helper line right under a lyric line: "§ " followed by one
+// character per lyric column — 1 = Voz 1, 2 = Voz 2, 0 = Ambos, space = like the rest of the line.
+// It lets a single line hold words sung by different voices without touching the lyric text.
+function isVoiceRuler(l){ return /^§/.test(l||''); }
 function plainLyricsOnly(lyrics){
-  return (lyrics||'').split('\n').filter(line => !isChordLine(line)).join('\n');
+  return (lyrics||'').split('\n').filter(line => !isChordLine(line) && !isVoiceRuler(line)).join('\n');
 }
 function songHasChart(s){
   return !!(s.chordChart && s.chordChart.sections && s.chordChart.sections.some(sec => sec.measures && sec.measures.length));
@@ -3839,7 +3851,7 @@ document.getElementById('btnChartRedo').addEventListener('click', ()=>histMove('
 const cpState = { on:false, sel:null, recent:[], more:false };
 const CP_LABEL_RE = /^\s*(\[[^\]]+\]|[A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]{2,25}:)\s*$/;
 function cpIsLabel(l){ return CP_LABEL_RE.test(l||''); }
-function cpIsLyric(l){ return !!(l && l.trim()) && !isChordLine(l) && !cpIsLabel(l); }
+function cpIsLyric(l){ return !!(l && l.trim()) && !isChordLine(l) && !cpIsLabel(l) && !isVoiceRuler(l); }
 function cpTokens(line){ const out=[]; const re=/\S+/g; let m; while((m=re.exec(line))) out.push({col:m.index, txt:m[0]}); return out; }
 function cpBuildChordLine(tokens){
   tokens.sort((a,b)=>a.col-b.col);
@@ -3909,6 +3921,7 @@ function cpRender(){
   const selTok = cpSelTok(lines);
   let html = `<div style="white-space:normal; margin-bottom:12px;"><button type="button" class="btn small" id="cpAddInst">＋ Parte instrumental (intro, solo…)</button></div>`;
   html += lines.map((line,i)=>{
+    if(isVoiceRuler(line)) return null;
     const slotSel = sel && sel.kind==='inst' && sel.line===i && sel.col==null;
     if(!line.trim()){
       if(i>0 && cpIsLabel(lines[i-1])) return `<span class="cp-c cp-slot${slotSel?' sel':''}" data-inst="${i}">＋ acorde</span>`;
@@ -3945,7 +3958,7 @@ function cpRender(){
     const endCol = line.replace(/\s+$/,'').length + 1;
     const endSel = sel && sel.kind==='lyr' && sel.line===i && sel.col===endCol;
     return out + escapeHtml(line.slice(pos).replace(/\s+$/,'')) + ` <span class="cp-w cp-end${endSel?' sel':''}" data-l="${i}" data-col="${endCol}" title="Acorde al final de la frase">＋</span>`;
-  }).join('\n');
+  }).filter(x=>x!==null).join('\n');
   view.innerHTML = html;
   cpRenderPalette(selTok);
 }
@@ -4115,6 +4128,7 @@ function renderSyllablePanel(){
   const text = document.getElementById('fLyrics').value;
   const lines = text.split('\n');
   panel.innerHTML = lines.map((line, lineIdx)=>{
+    if(isVoiceRuler(line)) return '';
     if(!line.trim()) return `<div class="syl-line"><span class="syl-text"></span></div>`;
     if(isChordLine(line)){
       return `<div class="syl-line"><span class="syl-text syl-chord-line">${escapeHtml(line)}</span></div>`;
@@ -4819,39 +4833,71 @@ document.getElementById('btnCellRepeatTimes').addEventListener('click', ()=>{
 /* ---- voice assignment: line-by-line UI instead of manual bracket tags ---- */
 function parseLyricsIntoBlocks(lyricsText){
   const rawLines = (lyricsText||'').split('\n');
-  const blocks = []; // {type:'block', chord, lyric, voice} | {type:'blank'}
+  const blocks = []; // {type:'block', chord, lyric, voice, words:[voice|null per word]} | {type:'blank'}
   let pendingChord = null;
-  let currentVoice = null; // null = "Ambos" / unset
+  let currentVoice = null; // null = not assigned yet; 'both' = explicit "Ambos"
   rawLines.forEach(line=>{
+    if(isVoiceRuler(line)){
+      const last = blocks[blocks.length-1];
+      if(last && last.type==='block' && last.lyric.trim()){
+        const chars = line.slice(2);
+        const re=/\S+/g; let m; let wi=0;
+        while((m=re.exec(last.lyric))){
+          const c=chars[m.index];
+          const v = c==='1'?'v1' : c==='2'?'v2' : c==='0'?'both' : null;
+          last.words[wi++] = (v && v!==last.voice) ? v : null;
+        }
+      }
+      return;
+    }
     if(isChordLine(line)){ pendingChord = line; return; }
     const bracket = line.trim().match(/^\[(.+)\]$/);
     if(bracket){
       const v = normalizeVoiceLabel(bracket[1]);
-      if(v) currentVoice = (v==='both') ? null : v;
+      if(v) currentVoice = v;
       return; // markers are consumed here and regenerated on save, not shown as their own block
     }
     if(line.trim()===''){
-      if(pendingChord){ blocks.push({type:'block', chord:pendingChord, lyric:'', voice:currentVoice}); pendingChord=null; }
+      if(pendingChord){ blocks.push({type:'block', chord:pendingChord, lyric:'', voice:currentVoice, words:[]}); pendingChord=null; }
       blocks.push({type:'blank'});
       return;
     }
-    blocks.push({type:'block', chord:pendingChord, lyric:line, voice:currentVoice});
+    blocks.push({type:'block', chord:pendingChord, lyric:line, voice:currentVoice, words:[]});
     pendingChord = null;
   });
-  if(pendingChord) blocks.push({type:'block', chord:pendingChord, lyric:'', voice:currentVoice});
+  if(pendingChord) blocks.push({type:'block', chord:pendingChord, lyric:'', voice:currentVoice, words:[]});
   return blocks;
+}
+function voiceRulerForBlock(b){
+  if(!b.words || !b.words.some(Boolean)) return '';
+  const ch = v => v==='v1'?'1' : v==='v2'?'2' : '0';
+  const arr = new Array(b.lyric.length).fill(' ');
+  const re=/\S+/g; let m; let wi=0; const spans=[];
+  while((m=re.exec(b.lyric))){
+    const v=b.words[wi++];
+    if(v){ for(let k=m.index;k<m.index+m[0].length;k++) arr[k]=ch(v); }
+    spans.push({s:m.index,e:m.index+m[0].length,v});
+  }
+  // keep the gap between two neighbouring words of the same voice painted, so the phrase reads as one
+  for(let k=0;k<spans.length-1;k++){
+    if(spans[k].v && spans[k].v===spans[k+1].v) for(let c=spans[k].e;c<spans[k+1].s;c++) arr[c]=ch(spans[k].v);
+  }
+  return '§ ' + arr.join('').replace(/\s+$/,'');
 }
 function blocksToLyricsText(blocks){
   const out = [];
-  let lastVoice = null;
+  let lastVoice = undefined;
   blocks.forEach(b=>{
     if(b.type==='blank'){ out.push(''); return; }
-    if(b.voice !== lastVoice){
-      out.push('[' + (b.voice==='v1'?'Voz 1': b.voice==='v2'?'Voz 2':'Ambos') + ']');
-      lastVoice = b.voice;
+    const v = b.voice || 'v1';
+    if(v !== lastVoice){
+      out.push('[' + (v==='v1'?'Voz 1': v==='v2'?'Voz 2':'Ambos') + ']');
+      lastVoice = v;
     }
     if(b.chord) out.push(b.chord);
     out.push(b.lyric);
+    const r = voiceRulerForBlock(b);
+    if(r) out.push(r);
   });
   return out.join('\n');
 }
@@ -4862,37 +4908,83 @@ function openVoiceAssignSheet(){
     toast('Escribe la letra primero');
     return;
   }
-  const rowsHtml = blocks.map((b,i)=>{
-    if(b.type==='blank') return '';
-    const voice = b.voice || 'both';
-    return `
+  // Unassigned lines start as Voz 1 (the usual case: one lead voice, then mark the others).
+  blocks.forEach(b=>{ if(b.type==='block' && !b.voice) b.voice='v1'; });
+  let mode = 'lines';   // 'lines' | 'words'
+  let brush = 'v2';     // voice painted by tapping a word
+  function rowsHtml(){
+    return blocks.map((b,i)=>{
+      if(b.type==='blank') return '';
+      const voice = b.voice || 'v1';
+      const chordCell = b.chord ? `<div class="voice-row-chord">${escapeHtml(b.chord.trim().split(/\s+/)[0]||'')}</div>` : '<div class="voice-row-chord"></div>';
+      if(mode==='words'){
+        const parts=[]; const re=/\S+/g; let m; let wi=0;
+        while((m=re.exec(b.lyric))){ const v=b.words[wi]||voice; parts.push(`<button type="button" class="vw vw-${v}" data-i="${i}" data-w="${wi}">${escapeHtml(m[0])}</button>`); wi++; }
+        return `<div class="voice-row voice-row-words">${chordCell}<div class="voice-words">${parts.join('') || '&nbsp;'}</div></div>`;
+      }
+      const anyWord = (b.words||[]).some(Boolean);
+      return `
       <div class="voice-row">
-        ${b.chord ? `<div class="voice-row-chord">${escapeHtml(b.chord.trim().split(/\s+/)[0]||'')}</div>` : '<div class="voice-row-chord"></div>'}
-        <div class="voice-row-lyric">${escapeHtml(b.lyric) || '\u00A0'}</div>
+        ${chordCell}
+        <div class="voice-row-lyric">${escapeHtml(b.lyric) || ' '}${anyWord?' <span style="color:var(--text-dim)">· por palabras</span>':''}</div>
         <div class="seg voice-seg" data-idx="${i}">
-          <button type="button" data-v="v1" class="${voice==='v1'?'active':''}">1</button>
-          <button type="button" data-v="v2" class="${voice==='v2'?'active':''}">2</button>
-          <button type="button" data-v="both" class="${voice==='both'?'active':''}">Ambos</button>
+          <button type="button" data-v="v1" class="${voice==='v1'&&!anyWord?'active':''}">1</button>
+          <button type="button" data-v="v2" class="${voice==='v2'&&!anyWord?'active':''}">2</button>
+          <button type="button" data-v="both" class="${voice==='both'&&!anyWord?'active':''}">Ambos</button>
         </div>
       </div>`;
-  }).join('');
+    }).join('');
+  }
   openSheetHtml(`
-    <h2>Asignar voces por línea</h2>
-    <div class="hint" style="margin:-4px 0 4px;">Toca 1, 2 o Ambos junto a cada línea para indicar quién la canta.</div>
-    <div class="voice-assign-list">${rowsHtml}</div>
+    <h2>Asignar voces</h2>
+    <div class="seg" id="vaMode" style="margin:2px 0 6px;">
+      <button type="button" data-m="lines" class="active">Por líneas</button>
+      <button type="button" data-m="words">Por palabras</button>
+    </div>
+    <div class="hint" id="vaHint" style="margin:0 0 4px;"></div>
+    <div class="seg voice-seg" id="vaBrush" style="margin:0 0 6px; display:none;">
+      <button type="button" data-v="v1">1</button>
+      <button type="button" data-v="v2" class="active">2</button>
+      <button type="button" data-v="both">Ambos</button>
+    </div>
+    <div class="voice-assign-list" id="vaList"></div>
     <div class="sheet-actions">
       <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
       <button class="btn primary" id="sheetOk" style="flex:1;">Aplicar</button>
     </div>`);
+  const list = document.getElementById('vaList');
+  function paint(){
+    list.innerHTML = rowsHtml();
+    document.getElementById('vaBrush').style.display = mode==='words' ? '' : 'none';
+    document.getElementById('vaHint').textContent = mode==='words'
+      ? 'Elegí con qué voz pintar (1, 2 o Ambos) y tocá las palabras. Las demás siguen la voz de su línea (por defecto, Voz 1).'
+      : 'Toca 1, 2 o Ambos junto a cada línea para indicar quién la canta. Por defecto cada línea es Voz 1.';
+    document.querySelectorAll('#vaMode button').forEach(b=>b.classList.toggle('active', b.dataset.m===mode));
+    document.querySelectorAll('#vaBrush button').forEach(b=>b.classList.toggle('active', b.dataset.v===brush));
+  }
   document.getElementById('sheetCancel').addEventListener('click', closeSheet);
-  document.querySelectorAll('.voice-seg').forEach(seg=>{
-    seg.addEventListener('click', e=>{
-      const btn = e.target.closest('button'); if(!btn) return;
-      const idx = Number(seg.dataset.idx);
-      blocks[idx].voice = (btn.dataset.v === 'both') ? null : btn.dataset.v;
-      seg.querySelectorAll('button').forEach(b=>b.classList.toggle('active', b===btn));
-    });
+  document.getElementById('vaMode').addEventListener('click', e=>{
+    const btn=e.target.closest('button'); if(!btn) return; mode=btn.dataset.m; paint();
   });
+  document.getElementById('vaBrush').addEventListener('click', e=>{
+    const btn=e.target.closest('button'); if(!btn) return; brush=btn.dataset.v; paint();
+  });
+  list.addEventListener('click', e=>{
+    const w = e.target.closest('.vw');
+    if(w){
+      const b = blocks[Number(w.dataset.i)], wi = Number(w.dataset.w);
+      b.words[wi] = (brush === (b.voice||'v1')) ? null : brush;
+      w.className = 'vw vw-' + (b.words[wi] || b.voice || 'v1');
+      return;
+    }
+    const seg = e.target.closest('.voice-seg'); if(!seg) return;
+    const btn = e.target.closest('button'); if(!btn) return;
+    const b = blocks[Number(seg.dataset.idx)];
+    b.voice = btn.dataset.v; b.words = [];   // painting the whole line clears its per-word colors
+    seg.querySelectorAll('button').forEach(x=>x.classList.toggle('active', x===btn));
+    const sp = seg.parentElement.querySelector('.voice-row-lyric span'); if(sp) sp.remove();
+  });
+  paint();
   document.getElementById('sheetOk').addEventListener('click', ()=>{
     const ta = document.getElementById('fLyrics');
     ta.value = blocksToLyricsText(blocks);
@@ -5093,7 +5185,7 @@ function songPdfLines(song, mode){
     }));
     return chartToText(chart).split('\n').map(t=>({t, k: /^\[.*\]$/.test(t.trim()) ? 'section' : 'chord'}));
   }
-  return (song.lyrics||'').split('\n').map(l=>{
+  return (song.lyrics||'').split('\n').filter(l=>!isVoiceRuler(l)).map(l=>{
     if(isChordLine(l)) return {t: remapChordLine(l, tx), k:'chord'};
     return {t:l, k: /^\s*\[[^\]]+\]\s*$/.test(l) ? 'section' : 'lyric'};
   });
@@ -6571,10 +6663,24 @@ function normalizeVoiceLabel(raw){
   if(['ambos','todos','duo','dueto','junto','juntos'].includes(s)) return 'both';
   return null;
 }
+function voiceRunsHtml(line, ruler){
+  // Splits one lyric line into runs by the ruler (see isVoiceRuler) and colors each run.
+  const chars = ruler.slice(2);
+  const cls = c => c==='1' ? 'vspan-v1' : c==='2' ? 'vspan-v2' : c==='0' ? 'vspan-both' : '';
+  let out='', run='', cur=null;
+  for(let k=0;k<line.length;k++){
+    const c = cls(chars[k]);
+    if(c!==cur && run){ out += cur ? `<span class="${cur}">${escapeHtml(run)}</span>` : escapeHtml(run); run=''; }
+    cur=c; run+=line[k];
+  }
+  if(run) out += cur ? `<span class="${cur}">${escapeHtml(run)}</span>` : escapeHtml(run);
+  return out;
+}
 function chordHtmlForLyrics(lyrics, semitones){
   const lines = (lyrics || '').split('\n');
   let currentVoice = null; // null = default color (no voice tagged, or "Ambos")
-  return lines.map(line=>{
+  return lines.map((line, li)=>{
+    if(isVoiceRuler(line)) return '';
     if(isChordLine(line)){
       const t = transposeChordLine(line, semitones);
       const rendered = t.replace(/\S+/g, tok => `<span class="chord">${escapeHtml(tok)}</span>`);
@@ -6588,7 +6694,9 @@ function chordHtmlForLyrics(lyrics, semitones){
       return `<div class="line section-label${tagClass}">${escapeHtml(bracketMatch[1].trim())}</div>`;
     }
     const voiceClass = currentVoice ? ' voice-'+currentVoice : '';
-    return `<div class="line lyric-line${voiceClass}">${escapeHtml(line) || '&nbsp;'}</div>`;
+    const nextLine = lines[li+1];
+    const inner = (line.trim() && isVoiceRuler(nextLine)) ? voiceRunsHtml(line, nextLine) : escapeHtml(line);
+    return `<div class="line lyric-line${voiceClass}">${inner || '&nbsp;'}</div>`;
   }).join('');
 }
 
