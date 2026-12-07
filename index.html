@@ -555,11 +555,11 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
 #recordingBanner button{background:#fff; color:#c0392b; border:0; border-radius:8px; padding:8px 16px; font-weight:700;}
 .tl-item{
   display:flex; align-items:center; gap:10px; background:var(--bg-elev); border:1px solid var(--border);
-  border-radius:var(--radius); padding:8px 10px; touch-action:pan-y;
+  border-radius:var(--radius); padding:8px 10px; touch-action:pan-y; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none;
 }
-.tl-item.dragging{opacity:.4;}
+.tl-item.dragging{opacity:.9;}
 .tl-item .handle{
-  width:34px; height:34px; flex:none; display:flex; align-items:center; justify-content:center; cursor:grab;
+  width:44px; height:44px; flex:none; display:flex; align-items:center; justify-content:center; cursor:grab;
   color:var(--text-faint); touch-action:none;
 }
 .tl-item .idx{width:22px; color:var(--text-faint); font-size:12.5px; flex:none; text-align:center;}
@@ -705,8 +705,24 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
 .metro-dot{width:10px; height:10px; border-radius:50%; background:var(--bg-elev-3); transition:background .05s, transform .05s;}
 .metro-dot.on{background:var(--accent); transform:scale(1.5);}
 
+.stage-next{display:none; text-align:center; font-size:15px; color:var(--text-dim); padding:2px 8px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.stage-next b{color:var(--text); font-weight:700;}
+/* ---- Modo escenario: black stage, big readable text, big thumb-friendly controls, no accidental gestures ---- */
+body.stage-mode #present{--text:#fff; --text-dim:#b8bcc6; --bg:#000; --bg-elev:#111; --accent:#ffd24a; --accent-ink:#000; background:#000;}
+body.stage-mode #lyricsContent{font-size:calc(var(--lyrics-size) * 1.3);}
+body.stage-mode .stage-next{display:block;}
+body.stage-mode #btnEditFromPresent, body.stage-mode #btnExportPdfPresent, body.stage-mode #btnSingerMode,
+body.stage-mode #btnYoutubePresent, body.stage-mode #chromeToggleTab, body.stage-mode #btnSongSettingsToggle,
+body.stage-mode #btnRestartScroll, body.stage-mode #songSettingsPanel, body.stage-mode #btnToggleChordsPresent,
+body.stage-mode #btnShowChordsPresent, body.stage-mode #viewModeToggle{display:none !important;}
+body.stage-mode .present-bottombar{opacity:1 !important; pointer-events:auto !important; transform:none !important;}
+body.stage-mode .transport{gap:18px;}
+body.stage-mode .transport .btn.icon{width:84px; height:72px; border-radius:22px;}
+body.stage-mode .transport .btn.play{width:120px; height:72px; border-radius:22px;}
+body.stage-mode .transport .btn svg{width:34px; height:34px;}
+body.stage-mode .speed-stepper .btn.icon{width:84px; height:64px; font-size:34px;}
 .stage-mode-badge{
-  position:fixed; top:calc(8px + env(safe-area-inset-top)); right:10px; z-index:110; background:var(--accent); color:var(--accent-ink);
+  position:fixed; top:calc(8px + env(safe-area-inset-top)); right:64px; z-index:110; background:var(--accent); color:var(--accent-ink);
   font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; letter-spacing:.02em;
 }
 #fontSizeIndicator{
@@ -854,19 +870,22 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
           <button class="btn primary" id="btnNewFromLib">
             <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Nueva
           </button>
-          <button class="btn" id="btnImportPdf" title="Importar desde un PDF de acordes">
+ <button class="btn" id="btnImportUnified" title="Importar una canción desde PDF, link o texto">
+            <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg> Importar
+          </button>
+          <button class="btn hidden" id="btnImportPdf" title="Importar desde un PDF de acordes">
             <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg> Importar PDF
           </button>
-          <button class="btn" id="btnImportPdfPlaylist" title="Importar un PDF con varias canciones (cancionero/playlist de iReal Pro)">
+          <button class="btn hidden" id="btnImportPdfPlaylist" title="Importar un PDF con varias canciones (cancionero/playlist de iReal Pro)">
             <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><rect x="8" y="12" width="8" height="2" rx="0.5"/><rect x="8" y="16" width="8" height="2" rx="0.5"/></svg> Varias canciones
           </button>
-          <button class="btn" id="btnImportPdfGrid" title="Importar un PDF de tabla de acordes por compás numerado (ej. Chord ai)">
+          <button class="btn hidden" id="btnImportPdfGrid" title="Importar un PDF de tabla de acordes por compás numerado (ej. Chord ai)">
             <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><rect x="7" y="11" width="4" height="4"/><rect x="13" y="11" width="4" height="4"/></svg> Tabla numerada
           </button>
           <button class="btn" id="btnLibPdfs" title="Descargar varias canciones como PDF, un archivo por canción">
             <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg> Exportar PDFs
           </button>
-          <button class="btn" id="btnImportLink" title="Importar desde un link de Songsterr o pegando el texto">
+          <button class="btn hidden" id="btnImportLink" title="Importar desde un link de Songsterr o pegando el texto">
             <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg> Desde link
           </button>
           <input type="file" id="filePdfImport" accept="application/pdf" multiple class="hidden">
@@ -922,6 +941,7 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
             <div class="sub" id="tlDetailCount"></div>
           </div>
           <button class="btn icon ghost" id="btnTlMoreOptions" title="Más opciones"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+          <button class="btn icon ghost" id="btnTlDuplicate" title="Duplicar lista" style="display:none;"></button>
           <button class="btn icon ghost" id="btnTlRename" title="Renombrar" style="display:none;"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
           <button class="btn icon ghost" id="btnTlDelete" title="Eliminar lista" style="display:none;"><svg viewBox="0 0 24 24" stroke="var(--danger)"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg></button>
         </div>
@@ -1191,6 +1211,7 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
   <div id="fontSizeIndicator" class="hidden"></div>
 
   <div class="present-bottombar" id="presentBottom">
+    <div class="stage-next" id="stageNext"></div>
     <div class="sub-controls song-settings-panel hidden mode-musico-only" id="songSettingsPanel">
       <div class="sub-controls">
         <button class="btn small" id="btnTranspDown">−1 semitono</button>
@@ -1280,6 +1301,7 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
       <div style="font-size:15px; font-weight:650;">Letra y acordes</div>
       <div style="font-size:12px; color:var(--text-dim);" id="lyricsEditorSongTitle"></div>
     </div>
+    <button type="button" class="btn small" id="btnLyrClean" title="Limpiar espacios de la letra (sílabas partidas y palabras pegadas)">🧹</button>
     <button type="button" class="btn small" id="btnLyrUndo" title="Deshacer" disabled>↶</button>
     <button type="button" class="btn small" id="btnLyrRedo" title="Rehacer" disabled style="margin-right:6px;">↷</button>
     <button type="button" class="btn small primary" id="btnToggleChordPlace" style="margin-right:6px;">🎸 Poner acordes</button>
@@ -3968,9 +3990,10 @@ const CP_MODS = [['','mayor'],['m','menor'],['7','7'],['m7','m7'],['maj7','maj7'
 function cpRenderPalette(selTok){
   const pal=document.getElementById('chordPalette');
   if(!cpState.sel){
-    pal.innerHTML='<div class="cp-hint">Tocá una palabra de la letra para ponerle un acorde, o <b>＋ Parte instrumental</b> para una intro o solo sin letra. Tocá un acorde azul para cambiarlo o quitarlo.</div>';
+    pal.innerHTML='<div class="cp-hint">Tocá una palabra de la letra para ponerle un acorde, o <b>＋ Parte instrumental</b> para una intro o solo sin letra. Tocá un acorde azul para cambiarlo o quitarlo.</div><div class="cp-row"><button type="button" id="cpRepeat">⟳ Repetir acordes de la estrofa anterior</button></div>';
     return;
   }
+  const sugg = cpSuggestNext(document.getElementById('fLyrics').value.split('\n'));
   const k = cpKeyInfo();
   const label = cpKeyLabel(k);
   const chips = cpDiatonicChips();
@@ -3983,6 +4006,8 @@ function cpRenderPalette(selTok){
       <span class="cp-hint" style="flex:none;">${label?'Escala de '+label:'Elegí un tono'}</span>
       <button type="button" id="cpMore" style="margin-left:auto;">${cpState.more?'− Menos':'＋ Más'}</button>
     </div>
+    ${sugg.length ? `<div class="cp-hint" style="margin-bottom:-4px;">Siguiente probable:</div>
+    <div class="cp-row">${sugg.map(c=>`<button type="button" data-chord="${c}" style="background:var(--accent,#4f8cff); color:#fff; border-color:transparent;">${c}</button>`).join('')}</div>` : ''}
     <div class="cp-row">${chips.map(c=>`<button type="button" data-chord="${c}">${c}</button>`).join('')}${rec.map(c=>`<button type="button" data-chord="${c}" style="opacity:.8;">${c}</button>`).join('')}</div>
     ${cpState.more ? `
       <div class="cp-row">${CP_NATURALS.map(c=>`<button type="button" data-chord="${c}">${c}</button>`).join('')}</div>
@@ -3994,7 +4019,95 @@ function cpRenderPalette(selTok){
       <button type="button" id="cpAddCustom">Poner</button>
       <button type="button" class="danger" id="cpRemove" ${selTok?'':'disabled'}>Quitar</button>
       <button type="button" id="cpNext">Siguiente ▶</button>
-    </div>`;
+    </div>
+    <div class="cp-row"><button type="button" id="cpRepeat">⟳ Repetir acordes de la estrofa anterior</button></div>`;
+}
+/* ---- Poner acordes: "siguiente probable" + "repetir acordes de la estrofa anterior" ---- */
+function cpChordTokensInOrder(lines){
+  // [{i, col, txt}] in reading order; i = index of the chord line (its lyric sits on line i+1)
+  const out=[];
+  lines.forEach((l,i)=>{ if(isChordLine(l)) cpTokens(l).forEach(t=>out.push({i, col:t.col, txt:t.txt})); });
+  return out;
+}
+function cpChordKind(txt){
+  const m = (txt||'').match(CHORD_TOKEN_RE); if(!m) return null;
+  return { root: m[1]+m[2], minor: /^m(?!aj)/.test(m[3]||'') || /^dim|^m7b5/.test(m[3]||'') };
+}
+function cpSuggestNext(lines){
+  const sel = cpState.sel; if(!sel) return [];
+  const toks = cpChordTokensInOrder(lines);
+  // the chord just before the selected spot
+  let keyI, keyCol;
+  if(sel.kind==='inst'){ keyI = sel.line; keyCol = sel.col==null ? Infinity : sel.col; }
+  else { keyI = isChordLine(lines[sel.line-1]||'') ? sel.line-1 : sel.line-0.5; keyCol = sel.col; }
+  const before = toks.filter(t=> t.i<keyI || (t.i===keyI && t.col<keyCol));
+  const prev = before.length ? before[before.length-1].txt : null;
+  const out = [];
+  const add = c => { if(c && !out.includes(c)) out.push(c); };
+  const chips = cpDiatonicChips();
+  const k = cpKeyInfo();
+  if(!prev){ add(chips[0]); if(k) add(k.isMinor ? chips[3] : chips[4]); return out.slice(0,4); }
+  // 1) what usually follows this chord in THIS song
+  const counts = {};
+  for(let n=0;n<toks.length-1;n++) if(toks[n].txt===prev && toks[n+1].txt!==prev) counts[toks[n+1].txt]=(counts[toks[n+1].txt]||0)+1;
+  Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([c])=>add(c));
+  // 2) common moves from the scale degree of the previous chord
+  const pk = cpChordKind(prev);
+  if(pk && k){
+    const idx = chips.findIndex(c=>{ const ck=cpChordKind(c); return ck && ck.root===pk.root && ck.minor===pk.minor; });
+    const MAJ = {0:[3,4,5,1],1:[4,0],2:[5,3],3:[0,4,1],4:[0,5,3],5:[3,4,1,0],6:[0]};
+    const MIN = {0:[6,7,3,5],1:[5],2:[6,7,0],3:[0,5,7],4:[0,6],5:[0,6],6:[7,2,5,0],7:[2,0,6]};
+    const map = k.isMinor ? MIN : MAJ;
+    if(idx>=0 && map[idx]) map[idx].forEach(j=>add(chips[j]));
+  }
+  return out.filter(c=>c!==prev).slice(0,5);
+}
+function cpParagraphBounds(lines, i){
+  let s=i, e=i;
+  while(s>0 && lines[s-1].trim()) s--;
+  while(e<lines.length-1 && lines[e+1].trim()) e++;
+  return [s,e];
+}
+function cpRepeatPrevBlock(){
+  const ta=document.getElementById('fLyrics');
+  const lines=ta.value.split('\n');
+  const sel=cpState.sel;
+  if(!sel){ toast('Primero tocá una palabra de la estrofa a la que querés copiar los acordes'); return; }
+  const [ts,te] = cpParagraphBounds(lines, sel.line);
+  let ps = ts-1; while(ps>=0 && !lines[ps].trim()) ps--;
+  if(ps<0){ toast('No hay una estrofa anterior'); return; }
+  const [pS,pE] = cpParagraphBounds(lines, ps);
+  const pairs = (a,b)=>{ // [{lyr, chord|null}] for each lyric line of a paragraph
+    const r=[]; for(let i=a;i<=b;i++) if(cpIsLyric(lines[i])) r.push({lyr:i, chord: (i>a && isChordLine(lines[i-1])) ? i-1 : null});
+    return r;
+  };
+  const src = pairs(pS,pE), dst = pairs(ts,te);
+  if(!src.some(x=>x.chord!==null)){ toast('La estrofa anterior no tiene acordes'); return; }
+  const wordsOf = l=>{ const w=[]; const re=/\S+/g; let m; while((m=re.exec(l))) w.push({s:m.index,e:m.index+m[0].length}); return w; };
+  const inserts=[]; // {at, line}
+  let done=0;
+  for(let n=0;n<Math.min(src.length,dst.length);n++){
+    const S=src[n], D=dst[n];
+    if(S.chord===null || D.chord!==null) continue; // only fill lines that have no chords yet
+    const sw=wordsOf(lines[S.lyr]), dw=wordsOf(lines[D.lyr]);
+    if(!dw.length) continue;
+    const toks = cpTokens(lines[S.chord]).map(t=>{
+      let wi = sw.findIndex(w=>t.col>=w.s && t.col<w.e);
+      if(wi<0) wi = sw.findIndex(w=>w.s>t.col);        // between words -> the next word
+      let col;
+      if(wi<0) col = dw[dw.length-1].e + 1;            // after the last word -> end of the phrase
+      else col = dw[Math.min(wi, dw.length-1)].s;
+      return {col, txt:t.txt};
+    });
+    inserts.push({at:D.lyr, line:cpBuildChordLine(toks)});
+    done++;
+  }
+  if(!done){ toast('Esa estrofa ya tiene acordes en todas sus líneas'); return; }
+  inserts.sort((a,b)=>b.at-a.at).forEach(x=>lines.splice(x.at,0,x.line));
+  cpState.sel=null;
+  cpWriteLines(lines);
+  cpRender();
+  toast('Copié los acordes a '+done+' línea'+(done===1?'':'s'));
 }
 function cpApply(chord){
   const ta=document.getElementById('fLyrics');
@@ -4109,6 +4222,7 @@ document.getElementById('chordPalette').addEventListener('click', e=>{
   }
   if(b.id==='cpRemove'){ const lines=document.getElementById('fLyrics').value.split('\n'); const t=cpSelTok(lines); if(t) cpOnTok(t, ()=>cpApply(null)); return; }
   if(b.id==='cpNext'){ cpSelectNext(); return; }
+  if(b.id==='cpRepeat'){ cpRepeatPrevBlock(); return; }
   if(b.id==='cpAddCustom'){
     const v=document.getElementById('cpCustom').value.trim();
     if(!v) return;
@@ -4177,6 +4291,7 @@ document.getElementById('btnOpenLyricsEditorTop').addEventListener('click', open
 document.getElementById('btnEdMoreOptions').addEventListener('click', ()=>{
   const items = [
     { id:'btnEdTranspose', label:'Cambiar tono / simplificar', a:'Reescribe los acordes en otro tono, o los deja más simples', icon:'<svg viewBox="0 0 24 24"><path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4"/></svg>' },
+    { id:'btnLyrClean', label:'Limpiar espacios de la letra', a:'Junta sílabas partidas y separa palabras pegadas, con vista previa', icon:'<svg viewBox="0 0 24 24"><path d="M3 21l9-9M12 12l3-8 5 5-8 3zM7 17l-2 2"/></svg>' },
     { id:'btnEdImportPdf', label:'Importar PDF a esta canción', a:'Lee un PDF de acordes y lo pone en la letra de esta canción', icon:'<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 12v6M9 15l3-3 3 3"/></svg>' },
     { id:'btnEdDuplicate', label:'Duplicar', icon:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>' },
     { id:'btnReharmonize', label:'Reharmonizar', a:'Crea una copia con séptimas diatónicas según la tonalidad', icon:'<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 9l12-2"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>' },
@@ -5656,6 +5771,7 @@ document.getElementById('btnTlBack').addEventListener('click', renderTracklistsL
 document.getElementById('btnTlMoreOptions').addEventListener('click', ()=>{
   const items = [
     { id:'btnTlRename', label:'Renombrar', icon:'<svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>' },
+    { id:'btnTlDuplicate', label:'Duplicar lista', a:'Crea una copia para armar otra versión del repertorio', icon:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>' },
     { id:'btnTlExportPdfs', label:'Descargar PDFs de la lista', a:'Un PDF por canción, en el orden de la lista', icon:'<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg>' },
     { id:'btnTlExport', label:'Exportar lista', a:'Exportar solo esta lista', icon:'<svg viewBox="0 0 24 24"><path d="M12 3v12M7 9l5-5 5 5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>' },
     { id:'btnTlDelete', label:'Eliminar lista', danger:true, icon:'<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>' }
@@ -5678,6 +5794,15 @@ document.getElementById('btnTlMoreOptions').addEventListener('click', ()=>{
       document.getElementById(row.dataset.triggerId).click();
     });
   });
+});
+document.getElementById('btnTlDuplicate').addEventListener('click', ()=>{
+  const tl = state.tracklists.find(t=>t.id===ui.activeTracklistId);
+  if(!tl) return;
+  const copy = { ...JSON.parse(JSON.stringify(tl)), id: uid(), name: tl.name + ' (copia)', updatedAt: todayISO() };
+  state.tracklists.push(copy);
+  saveState();
+  openTracklistDetail(copy.id);
+  toast('Lista duplicada');
 });
 document.getElementById('btnTlRename').addEventListener('click', ()=>{
   const tl = state.tracklists.find(t=>t.id===ui.activeTracklistId);
@@ -5772,55 +5897,85 @@ document.getElementById('btnTlAddSongs').addEventListener('click', ()=>{
 
 /* ---- pointer-based drag reorder (works for mouse + touch) ---- */
 function enableDragReorder(container, tl){
-  let dragEl = null, startY = 0, placeholder = null, items = [];
+  // Drag by the ⋮⋮ handle (instant), or press and hold ~0.35 s anywhere on the row (no need to aim at the handle).
+  // While dragging, the list auto-scrolls near the top/bottom edge so long setlists can be reordered too.
+  let dragEl=null, placeholder=null, items=[], startY=0, rect=null, scroller=null, scrollRaf=0, lastY=0, active=false;
+  const scrollParent = el=>{ let n=el.parentElement; while(n && n!==document.body){ const o=getComputedStyle(n).overflowY; if((o==='auto'||o==='scroll') && n.scrollHeight>n.clientHeight) return n; n=n.parentElement; } return document.scrollingElement; };
+  const blockTouchScroll = e=>{ if(active) e.preventDefault(); };
 
-  container.querySelectorAll('[data-drag-handle]').forEach(handle=>{
-    handle.addEventListener('pointerdown', e=>{
-      const item = handle.closest('.tl-item');
-      if(!item) return;
-      e.preventDefault();
-      dragEl = item;
-      handle.setPointerCapture(e.pointerId);
-      items = [...container.querySelectorAll('.tl-item')];
-      startY = e.clientY;
-      const rect = item.getBoundingClientRect();
-      placeholder = document.createElement('div');
-      placeholder.className = 'tl-item placeholder';
-      item.after(placeholder);
-      item.classList.add('dragging');
-      item.style.position = 'fixed';
-      item.style.left = rect.left + 'px';
-      item.style.top = rect.top + 'px';
-      item.style.width = rect.width + 'px';
-      item.style.zIndex = 200;
-      item.style.pointerEvents = 'none';
-
-      function onMove(ev){
-        item.style.top = (rect.top + (ev.clientY - startY)) + 'px';
-        const after = items.find(sib=>{
-          if(sib===dragEl) return false;
-          const r = sib.getBoundingClientRect();
-          return ev.clientY < r.top + r.height/2;
-        });
-        if(after) container.insertBefore(placeholder, after);
-        else container.appendChild(placeholder);
-      }
-      function onUp(){
-        placeholder.replaceWith(item);
-        item.classList.remove('dragging');
-        item.style.position=''; item.style.left=''; item.style.top=''; item.style.width=''; item.style.zIndex=''; item.style.pointerEvents='';
-        handle.releasePointerCapture(e.pointerId);
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        const newOrder = [...container.querySelectorAll('.tl-item')].map(el=>el.dataset.id);
-        tl.songIds = newOrder;
-        tl.updatedAt = todayISO();
-        saveState();
-        renderTracklistDetail();
-      }
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp, {once:true});
+  function reposition(clientY){
+    dragEl.style.top = (rect.top + (clientY - startY)) + 'px';
+    const after = items.find(sib=>{
+      if(sib===dragEl) return false;
+      const r = sib.getBoundingClientRect();
+      return clientY < r.top + r.height/2;
     });
+    if(after) container.insertBefore(placeholder, after); else container.appendChild(placeholder);
+  }
+  function autoScroll(){
+    if(!active) return;
+    const edge = 70, vh = window.innerHeight;
+    let dy = 0;
+    if(lastY < edge) dy = -Math.ceil((edge-lastY)/6);
+    else if(lastY > vh-edge) dy = Math.ceil((lastY-(vh-edge))/6);
+    if(dy && scroller){ scroller.scrollTop += dy; startY -= 0; reposition(lastY); }
+    scrollRaf = requestAnimationFrame(autoScroll);
+  }
+  function startDrag(item, e, captureEl){
+    dragEl = item; active = true;
+    items = [...container.querySelectorAll('.tl-item')];
+    startY = e.clientY; lastY = e.clientY;
+    rect = item.getBoundingClientRect();
+    scroller = scrollParent(container);
+    try{ captureEl.setPointerCapture(e.pointerId); }catch(_){}
+    placeholder = document.createElement('div');
+    placeholder.className = 'tl-item placeholder';
+    item.after(placeholder);
+    item.classList.add('dragging');
+    item.style.position='fixed'; item.style.left=rect.left+'px'; item.style.top=rect.top+'px';
+    item.style.width=rect.width+'px'; item.style.zIndex=200; item.style.pointerEvents='none';
+    item.style.boxShadow='0 8px 24px rgba(0,0,0,.35)';
+    if(navigator.vibrate) try{ navigator.vibrate(12); }catch(_){}
+    document.addEventListener('touchmove', blockTouchScroll, {passive:false});
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, {once:true});
+    window.addEventListener('pointercancel', onUp, {once:true});
+    scrollRaf = requestAnimationFrame(autoScroll);
+  }
+  function onMove(ev){ lastY = ev.clientY; reposition(ev.clientY); }
+  function onUp(){
+    active = false; cancelAnimationFrame(scrollRaf);
+    document.removeEventListener('touchmove', blockTouchScroll);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    placeholder.replaceWith(dragEl);
+    dragEl.classList.remove('dragging');
+    ['position','left','top','width','zIndex','pointerEvents','boxShadow'].forEach(k=>dragEl.style[k]='');
+    const newOrder = [...container.querySelectorAll('.tl-item')].map(el=>el.dataset.id);
+    dragEl = null;
+    tl.songIds = newOrder;
+    tl.updatedAt = todayISO();
+    saveState();
+    renderTracklistDetail();
+  }
+
+  container.querySelectorAll('.tl-item').forEach(item=>{
+    const handle = item.querySelector('[data-drag-handle]');
+    if(handle) handle.addEventListener('pointerdown', e=>{ e.preventDefault(); startDrag(item, e, handle); });
+    // long press anywhere on the row (but not on the remove button)
+    let timer=null, sx=0, sy=0, pid=null;
+    const cancel = ()=>{ clearTimeout(timer); timer=null; };
+    item.addEventListener('pointerdown', e=>{
+      if(e.target.closest('[data-drag-handle], .btn-remove-item')) return;
+      sx=e.clientX; sy=e.clientY; pid=e.pointerId;
+      const snap = {clientY:e.clientY, pointerId:e.pointerId};
+      timer = setTimeout(()=>{ timer=null; item.dataset.justDragged='1'; startDrag(item, snap, item); }, 350);
+    });
+    item.addEventListener('pointermove', e=>{ if(timer && (Math.abs(e.clientX-sx)>8 || Math.abs(e.clientY-sy)>8)) cancel(); });
+    ['pointerup','pointercancel','pointerleave'].forEach(t=>item.addEventListener(t, cancel));
+    // the click that follows a drag must not open the song
+    item.addEventListener('click', e=>{ if(item.dataset.justDragged){ e.stopPropagation(); e.preventDefault(); delete item.dataset.justDragged; } }, true);
   });
 }
 
@@ -7084,11 +7239,28 @@ document.getElementById('btnEditFromPresent').addEventListener('click', ()=>{
   loadSongIntoEditor(s.id);
   switchView('editor');
 });
-document.getElementById('btnStageMode').addEventListener('click', ()=>{
-  ui.stageMode = !ui.stageMode;
+function updateStageNext(){
+  const el = document.getElementById('stageNext');
+  if(!el) return;
+  const q = ui.presentQueue || [];
+  if(!ui.stageMode || !q.length){ el.innerHTML=''; return; }
+  const nextId = q[(ui.presentIndex+1) % q.length];
+  const ns = state.songs.find(x=>x.id===nextId);
+  const inList = q.length>1 && ui.presentIndex < q.length-1;
+  el.innerHTML = `${ui.presentIndex+1} / ${q.length}` + (q.length>1 ? ` · ${inList?'Sigue':'Vuelve a'}: <b>${escapeHtml(ns ? ns.title : '')}</b>` : '');
+}
+function setStageMode(on){
+  ui.stageMode = !!on;
   document.getElementById('stageBadge').classList.toggle('hidden', !ui.stageMode);
   document.body.classList.toggle('stage-mode', ui.stageMode);
-});
+  if(ui.stageMode){ setChromeVisible(true); if(typeof requestWakeLock==='function') requestWakeLock(); }
+  updateStageNext();
+}
+document.getElementById('btnStageMode').addEventListener('click', ()=> setStageMode(!ui.stageMode));
+(function(){ // keep the "Sigue: …" line in step with the song being shown
+  const orig = loadPresentSong;
+  loadPresentSong = function(){ const r = orig.apply(this, arguments); updateStageNext(); return r; };
+})();
 
 /* ---- chrome show/hide + tap/double-tap/swipe gestures ---- */
 function setChromeVisible(visible){
@@ -7103,12 +7275,18 @@ document.getElementById('chromeToggleTab').addEventListener('click', ()=> setChr
 (function setupGestures(){
   let touchStartX=0, touchStartY=0, touchStartT=0, horizontalIntent=false;
   let pinchStartDist=0, pinchStartSize=0, pinchLiveSize=0, pinchActive=false, pinchHideTimer=null;
+  // Once a second finger touches down, the whole gesture is a multi-touch one until every finger is
+  // lifted: the leftover finger must never be read as a swipe (it would change the song) or a tap.
+  let multiTouch=false;
 
   function touchDist(t0, t1){
     return Math.hypot(t1.clientX-t0.clientX, t1.clientY-t0.clientY);
   }
 
   lyricsViewport.addEventListener('touchstart', e=>{
+    if(ui.stageMode){ multiTouch = e.touches.length>=2; horizontalIntent = false; if(e.touches.length===1){ touchStartX=e.touches[0].clientX; touchStartY=e.touches[0].clientY; touchStartT=Date.now(); } return; }
+    if(e.touches.length>=2){ multiTouch = true; horizontalIntent = false; }
+    else multiTouch = false;
     if(e.touches.length===2){
       pinchActive = true;
       pinchStartDist = touchDist(e.touches[0], e.touches[1]);
@@ -7136,10 +7314,10 @@ document.getElementById('chromeToggleTab').addEventListener('click', ()=> setChr
       indicator.classList.remove('hidden');
       return;
     }
-    if(e.touches.length!==1) return;
+    if(multiTouch || e.touches.length!==1) return;
     const dx = e.touches[0].clientX - touchStartX;
     const dy = e.touches[0].clientY - touchStartY;
-    if(Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 16){
+    if(Math.abs(dx) > Math.abs(dy)*1.5 && Math.abs(dx) > 16){
       horizontalIntent = true;
       e.preventDefault(); // avoid vertical scroll fighting a clear horizontal swipe
     }
@@ -7153,6 +7331,18 @@ document.getElementById('chromeToggleTab').addEventListener('click', ()=> setChr
         saveState();
         const indicator = document.getElementById('fontSizeIndicator');
         pinchHideTimer = setTimeout(()=> indicator.classList.add('hidden'), 500);
+      }
+      if(e.touches.length===0) multiTouch = false;
+      return;
+    }
+    if(multiTouch){ if(e.touches.length===0) multiTouch = false; return; }
+    if(ui.stageMode){
+      // on stage only a double tap does anything (play/pause); no swipe-to-change-song, no hiding the controls
+      const t = e.changedTouches[0];
+      if(Math.abs(t.clientX-touchStartX)<10 && Math.abs(t.clientY-touchStartY)<10 && Date.now()-touchStartT<400){
+        e.preventDefault();
+        const now = Date.now();
+        if(now - ui.lastTap < 320){ togglePlayback(); ui.lastTap = 0; } else ui.lastTap = now;
       }
       return;
     }
@@ -7186,7 +7376,7 @@ document.getElementById('chromeToggleTab').addEventListener('click', ()=> setChr
 
   // Desktop/mouse: click the lyrics area to toggle controls too.
   lyricsViewport.addEventListener('click', e=>{
-    if(e.target.closest('button')) return;
+    if(e.target.closest('button') || ui.stageMode) return;
     setChromeVisible(!ui.chromeVisible);
   });
 
@@ -8013,9 +8203,21 @@ function openPdfReviewSheet(parsed, hintText){
     <div class="field-row">
       <div class="field"><label>Tonalidad</label><input type="text" id="pdfKey" value="${escapeHtml(parsed.key||'')}"></div>
       <div class="field"><label>BPM</label><input type="number" id="pdfBpm" value="${parsed.bpm||''}"></div>
+      <div class="field"><label>Cejilla</label><input type="number" id="pdfCapo" min="0" max="11" value="${parsed.capo||0}" inputmode="numeric"></div>
+    </div>
+    <div class="field" id="pdfCapoModeBox" style="display:none;">
+      <label>Los acordes de abajo son…</label>
+      <select id="pdfCapoMode" style="width:100%;">
+        <option value="shapes">Las formas que toco con cejilla (pasar al tono real)</option>
+        <option value="real">El tono real, tal como suena (no cambiar)</option>
+      </select>
+      <div class="hint" id="pdfCapoHint" style="margin-top:4px;"></div>
     </div>
     <div class="field">
-      <label>Letra y acordes</label>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <label style="margin:0;">Letra y acordes</label>
+        <button type="button" class="btn small" id="pdfClean">🧹 Limpiar espacios</button>
+      </div>
       <textarea id="pdfLyrics" spellcheck="false" style="min-height:180px; font-family:var(--font-mono); font-size:13px; white-space:pre;">${escapeHtml(parsed.lyrics||'')}</textarea>
     </div>
     <div class="sheet-actions">
@@ -8023,16 +8225,42 @@ function openPdfReviewSheet(parsed, hintText){
       <button class="btn primary" id="sheetOk" style="flex:1;">Guardar canción</button>
     </div>`);
   document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.getElementById('pdfClean').addEventListener('click', ()=>{
+    // the cleaning sheet replaces this one; reopen the review with the edited text afterwards
+    const cur = { ...parsed, title:document.getElementById('pdfTitle').value, artist:document.getElementById('pdfArtist').value,
+      key:document.getElementById('pdfKey').value, bpm:parseInt(document.getElementById('pdfBpm').value,10)||null,
+      capo:parseInt(document.getElementById('pdfCapo').value,10)||0, lyrics:document.getElementById('pdfLyrics').value };
+    openSpaceCleanSheet(()=>cur.lyrics, v=>{ cur.lyrics=v; openPdfReviewSheet(cur, hintText); });
+    // if the person cancels the cleaning, bring the review back unchanged
+    const cancel = document.getElementById('sheetCancel');
+    if(cancel) cancel.addEventListener('click', ()=>openPdfReviewSheet(cur, hintText), {once:true});
+  });
+  const capoEl = document.getElementById('pdfCapo');
+  function syncCapoUi(){
+    const c = parseInt(capoEl.value,10)||0;
+    document.getElementById('pdfCapoModeBox').style.display = c>0 ? '' : 'none';
+    document.getElementById('pdfCapoHint').textContent = c>0
+      ? 'Con cejilla '+c+', la app guarda los acordes en el tono real y te muestra las formas para tocar con la cejilla puesta.' : '';
+  }
+  capoEl.addEventListener('input', syncCapoUi); syncCapoUi();
   document.getElementById('sheetOk').addEventListener('click', ()=>{
+    let lyricsOut = document.getElementById('pdfLyrics').value;
+    let keyOut = document.getElementById('pdfKey').value.trim();
+    const capoOut = clamp(parseInt(capoEl.value,10)||0, 0, 11);
+    if(capoOut>0 && document.getElementById('pdfCapoMode').value==='shapes'){
+      // the file shows shapes played with the capo on -> store what actually sounds (shapes + capo)
+      lyricsOut = remapLyricsChords(lyricsOut, tok => transposeToken(tok, capoOut));
+      if(keyOut && isChordToken(keyOut)) keyOut = transposeToken(keyOut, capoOut);
+    }
     const song = {
       id: uid(),
       title: document.getElementById('pdfTitle').value.trim() || 'Sin título',
       artist: document.getElementById('pdfArtist').value.trim(),
-      key: document.getElementById('pdfKey').value.trim(),
+      key: keyOut,
       bpm: clamp(parseInt(document.getElementById('pdfBpm').value,10) || 90, 20, 400),
-      capo: 0, transpose: 0,
+      capo: capoOut, transpose: 0,
       notes: (parsed.notes ? parsed.notes + ' · ' : '') + (hintText ? 'Importado desde link' : 'Importado desde PDF'),
-      lyrics: document.getElementById('pdfLyrics').value,
+      lyrics: lyricsOut,
       updatedAt: todayISO()
     };
     state.songs.push(song);
@@ -8045,6 +8273,135 @@ function openPdfReviewSheet(parsed, hintText){
   });
 }
 
+
+/* ---- "Limpiar espacios": fixes the usual damage of PDF / Songsterr imports ----
+   JOIN  syllables the source broke apart  ("morn ing" -> "morning", "m oments" -> "moments")
+   SPLIT words the source glued together   ("burdenMy" -> "burden My", "pretty,pretty" -> "pretty, pretty")
+   Every proposal is shown with a checkbox; only the sure ones start ticked. When the text of a
+   line changes, the chords on the line above move with their words so nothing falls out of place. */
+const SPC_STOP = new Set(('a y o e u i al el la lo le de en un es se te me mi su tu no si ya ni que por con sin del las los les una uno mis tus sus hay fue ser voy vas va ve he ha has hoy muy mas pa to in on of it is as at be by do go if my so up us we am an or oh ah uh na da hey the and you not but for all can her was one our out day get him his how man new now old see two way who boy did its let put say she too ill im ive id dont').split(' '));
+const SPC_SUFFIX_SURE = new Set(['ing','ings','ed','ly','ment','ments','ness','tion','tions','ting','ling','ng','ers','ies','ier','ious','ful','less','ity']);
+const SPC_SUFFIX_MAYBE = new Set(['er','es','s','t','d','e','ll','re','ve','n','r','al','ed','en','ey','ay']);
+function spcIsLyricLine(l){ return !!(l && l.trim()) && !isChordLine(l) && !isVoiceRuler(l) && !/^\s*\[[^\]]*\]\s*$/.test(l) && !/^\s*[A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]{2,25}:\s*$/.test(l); }
+function spcFindFixes(text){
+  const lines = (text||'').split('\n');
+  const fixes = [];
+  lines.forEach((line, li)=>{
+    if(!spcIsLyricLine(line)) return;
+    const toks = []; const re=/\S+/g; let m;
+    while((m=re.exec(line))) toks.push({s:m.index, e:m.index+m[0].length, t:m[0]});
+    let consumed = -1; // index of a token already used as the tail of a join, so it can't also start another
+    for(let k=0;k<toks.length;k++){
+      const a=toks[k], b=toks[k+1];
+      const aw=a.t, lower=aw.toLowerCase();
+      // --- SPLIT inside one token ---
+      let sp;
+      if((sp = aw.match(/^([A-Za-zÁÉÍÓÚÑáéíóúñ']{2,}[a-záéíóúñ])([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+.*)$/)) && !/^(Mc|Mac|De|Di|La|Le|Van|Von)/.test(aw) && !/^i[A-Z]/.test(aw)){
+        fixes.push({line:li, pos:a.s+sp[1].length, type:'split', conf:'sure', before:aw, after:sp[1]+' '+sp[2]});
+      } else if((sp = aw.match(/^([A-Za-zÁÉÍÓÚÑáéíóúñ']{2,}[,.;:!?])([A-Za-zÁÉÍÓÚÑáéíóúñ]{2,})$/))){
+        fixes.push({line:li, pos:a.s+sp[1].length, type:'split', conf:'sure', before:aw, after:sp[1]+' '+sp[2]});
+      } else if((sp = aw.match(/^([a-záéíóúñ]{3,})(of|the|your)$/)) && !SPC_STOP.has(lower)){
+        fixes.push({line:li, pos:a.s+sp[1].length, type:'split', conf:'maybe', before:aw, after:sp[1]+' '+sp[2]});
+      }
+      // --- JOIN with the next token ---
+      if(!b || consumed===k) continue;
+      const gap = b.s - a.e;
+      if(gap<1) continue;
+      const bw=b.t, bl=bw.toLowerCase();
+      const aLetters = /^[A-Za-zÁÉÍÓÚÑáéíóúñ]+$/.test(aw), bLetters = /^[a-záéíóúñ]+[.,;:!?]?$/.test(bw);
+      if(!aLetters || !bLetters) continue;
+      const bCore = bl.replace(/[.,;:!?]$/,'');
+      if(SPC_STOP.has(bCore) && bCore.length>1 && !SPC_SUFFIX_SURE.has(bCore)) continue;
+      let conf=null;
+      if(SPC_SUFFIX_SURE.has(bCore) && aw.length>=2 && !SPC_STOP.has(lower)) conf='sure';
+      else if(aw.length<=2 && !SPC_STOP.has(lower) && /^[a-záéíóúñ]+$/.test(aw.slice(-1)) && bCore.length>=3){
+        // a lone consonant before a vowel or a valid onset cluster (m|oments, p|lease, c|urtains) is a broken word;
+        // anything else (f|miser, t|love) is probably the tail of the previous word, so leave it to the user
+        const pair = (aw + bCore[0]).toLowerCase();
+        const okOnset = aw.length===1 && (/^[bcdfghjklmnpqrstvwxz]$/i.test(aw) && (/[aeiouáéíóú]/.test(bCore[0]) || /^(pl|bl|cl|fl|gl|sl|pr|br|cr|dr|fr|gr|tr|ch|sh|th|wh|ph)$/.test(pair)));
+        conf = okOnset ? 'sure' : 'maybe';
+      }
+      else if(SPC_SUFFIX_MAYBE.has(bCore) && aw.length>=3 && !SPC_STOP.has(lower) && !SPC_STOP.has(bCore)) conf='maybe';
+      if(conf){
+        // "a retty" style: a one-letter stop word followed by a fragment is more often a real word pair
+        fixes.push({line:li, pos:a.e, gap, type:'join', conf, before:aw+' '+bw, after:aw+bw});
+        consumed = k+1;
+      }
+    }
+  });
+  return fixes;
+}
+function spcShiftChords(chordLine, atPos, delta, removeEnd){
+  // delta>0: text inserted at atPos -> chords at/after it move right. delta<0: chars [atPos, removeEnd) removed -> chords after move left, inside snap to atPos.
+  const toks=[]; const re=/\S+/g; let m;
+  while((m=re.exec(chordLine))) toks.push({c:m.index, t:m[0]});
+  toks.forEach(t=>{
+    if(delta>0){ if(t.c>=atPos) t.c+=delta; }
+    else { if(t.c>=removeEnd) t.c+=delta; else if(t.c>atPos) t.c=atPos; }
+  });
+  return cpBuildChordLine(toks.map(t=>({col:t.c, txt:t.t})));
+}
+function spcApply(text, fixes){
+  const lines = (text||'').split('\n');
+  // right-to-left within each line so earlier positions stay valid
+  const byLine = {};
+  fixes.forEach(f=>{ (byLine[f.line] = byLine[f.line] || []).push(f); });
+  Object.keys(byLine).forEach(key=>{
+    const li = Number(key);
+    byLine[li].sort((x,y)=>y.pos-x.pos).forEach(f=>{
+      const l = lines[li];
+      const hasChords = li>0 && isChordLine(lines[li-1]);
+      if(f.type==='split'){
+        lines[li] = l.slice(0,f.pos) + ' ' + l.slice(f.pos);
+        if(hasChords) lines[li-1] = spcShiftChords(lines[li-1], f.pos, 1);
+      } else {
+        lines[li] = l.slice(0,f.pos) + l.slice(f.pos+f.gap);
+        if(hasChords) lines[li-1] = spcShiftChords(lines[li-1], f.pos, -f.gap, f.pos+f.gap);
+      }
+    });
+  });
+  return lines.join('\n');
+}
+function openSpaceCleanSheet(getText, setText){
+  const text = getText();
+  const fixes = spcFindFixes(text);
+  if(!fixes.length){ toast('No encontré espacios para arreglar'); return; }
+  fixes.forEach((f,i)=>{ f.on = f.conf==='sure'; f.i=i; });
+  const rowHtml = f => `
+    <label class="picker-row" style="gap:10px; align-items:center;">
+      <input type="checkbox" data-fix="${f.i}" ${f.on?'checked':''} style="width:20px;height:20px;flex:none;">
+      <div class="info" style="min-width:0;"><div class="t" style="font-family:var(--font-mono); font-size:14px; word-break:break-all;">${escapeHtml(f.before)} → ${escapeHtml(f.after)}</div>
+      <div class="a">${f.type==='join'?'Juntar':'Separar'}${f.conf==='maybe'?' · dudoso':''}</div></div>
+    </label>`;
+  openSheetHtml(`
+    <h2>Limpiar espacios</h2>
+    <div class="hint" style="margin:-4px 0 6px;">${fixes.length} cambio${fixes.length===1?'':'s'} posible${fixes.length===1?'':'s'}. Están marcados los seguros; revisá los dudosos antes de aplicarlos. Los acordes se mueven con su palabra.</div>
+    <div style="display:flex; gap:8px; margin-bottom:6px;">
+      <button class="btn small" id="spcAll">Marcar todos</button><button class="btn small" id="spcNone">Ninguno</button>
+    </div>
+    <div class="picker-list" style="max-height:48vh; overflow-y:auto;">${fixes.map(rowHtml).join('')}</div>
+    <div class="sheet-actions">
+      <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
+      <button class="btn primary" id="sheetOk" style="flex:1;">Aplicar</button>
+    </div>`);
+  const boxes = ()=>[...document.querySelectorAll('[data-fix]')];
+  document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.getElementById('spcAll').addEventListener('click', ()=>boxes().forEach(b=>b.checked=true));
+  document.getElementById('spcNone').addEventListener('click', ()=>boxes().forEach(b=>b.checked=false));
+  document.getElementById('sheetOk').addEventListener('click', ()=>{
+    const chosen = boxes().filter(b=>b.checked).map(b=>fixes[Number(b.dataset.fix)]);
+    closeSheet();
+    if(!chosen.length) return;
+    setText(spcApply(text, chosen));
+    toast(chosen.length + ' cambio' + (chosen.length===1?'':'s') + ' aplicado' + (chosen.length===1?'':'s'));
+  });
+}
+document.getElementById('btnLyrClean').addEventListener('click', ()=>{
+  openSpaceCleanSheet(()=>document.getElementById('fLyrics').value, v=>{
+    const ta=document.getElementById('fLyrics'); ta.value=v; ta.dispatchEvent(new Event('input',{bubbles:true}));
+    if(typeof cpState!=='undefined' && cpState.on) cpRender();
+  });
+});
 
 /* ---- Import from a link (Songsterr) or pasted text ----
    The browser cannot read another site directly (CORS), so the link goes
@@ -8194,6 +8551,25 @@ function openLinkImportSheet(){
 document.getElementById('btnImportLink').addEventListener('click', openLinkImportSheet);
 
 /* Import a PDF from inside the song editor: fills THIS song instead of creating a new one. */
+/* One "Importar" entry point: the person says what they have, the app routes to the right reader. */
+document.getElementById('btnImportUnified').addEventListener('click', ()=>{
+  const opts = [
+    ['btnImportPdf','PDF de acordes','Un PDF con acordes sobre la letra (La Cuerda, Songsterr…)', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'],
+    ['btnImportLink','Link de Songsterr o texto pegado','Pegás el link, o el texto que copiaste de la página', '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'],
+    ['btnImportPdfPlaylist','PDF con varias canciones','Un cancionero o playlist (iReal Pro): crea una canción por página', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M8 12h8M8 16h8"/>'],
+    ['btnImportPdfGrid','PDF de tabla por compás','Tabla de acordes numerada por compás (Chord ai)', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><rect x="7" y="11" width="4" height="4"/><rect x="13" y="11" width="4" height="4"/>']
+  ];
+  openSheetHtml(`
+    <h2>Importar canción</h2>
+    <div class="hint" style="margin:-4px 0 6px;">¿Qué tenés?</div>
+    <div class="picker-list">${opts.map(o=>`<div class="picker-row" data-imp="${o[0]}" style="cursor:pointer; gap:12px;"><span style="width:24px;height:24px;flex:none;color:var(--text-dim);display:flex;align-items:center;justify-content:center;"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${o[3]}</svg></span><div class="info"><div class="t">${o[1]}</div><div class="a">${o[2]}</div></div></div>`).join('')}</div>
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>`);
+  document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.querySelectorAll('[data-imp]').forEach(r=>r.addEventListener('click', ()=>{
+    closeSheet();
+    document.getElementById(r.dataset.imp).click();
+  }));
+});
 document.getElementById('btnEdImportPdf').addEventListener('click', ()=>{
   if(typeof pdfjsLib === 'undefined'){
     toast('No se pudo cargar el lector de PDF — revisa tu conexión a internet e intenta de nuevo');
