@@ -209,6 +209,8 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
 
 
 /* ---- Tab de bajo ---- */
+.bass-only{display:none;}
+body.mode-bajista .bass-only{display:inline-flex; align-items:center;}
 #bassScreen{position:fixed; inset:0; z-index:140; background:var(--bg); display:flex; flex-direction:column;}
 #bassScreen.hidden{display:none;}
 #bassChips{display:flex; gap:6px; padding:8px 12px; overflow-x:auto; border-bottom:1px solid var(--border); flex:none;}
@@ -746,7 +748,7 @@ body.mode-compositor nav#tabbar .mode-no-compositor{display:none;}
 body.stage-mode #present{--text:#fff; --text-dim:#b8bcc6; --bg:#000; --bg-elev:#111; --accent:#ffd24a; --accent-ink:#000; background:#000;}
 body.stage-mode #lyricsContent{font-size:calc(var(--lyrics-size) * 1.3);}
 body.stage-mode .stage-next{display:block;}
-body.stage-mode #btnEditFromPresent, body.stage-mode #btnExportPdfPresent, body.stage-mode #btnSingerMode,
+body.stage-mode #btnPresentBass, body.stage-mode #btnEditFromPresent, body.stage-mode #btnExportPdfPresent, body.stage-mode #btnSingerMode,
 body.stage-mode #btnYoutubePresent, body.stage-mode #chromeToggleTab, body.stage-mode #btnSongSettingsToggle,
 body.stage-mode #btnRestartScroll, body.stage-mode #songSettingsPanel, body.stage-mode #btnToggleChordsPresent,
 body.stage-mode #btnShowChordsPresent, body.stage-mode #viewModeToggle{display:none !important;}
@@ -858,6 +860,10 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
     <button type="button" class="mode-picker-btn" id="btnPickModeMusico">
       <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M3 10h18"/></svg>
       <div><div class="t">Modo músico</div><div class="a">Todo: acordes, editor, exportar</div></div>
+    </button>
+    <button type="button" class="mode-picker-btn" id="btnPickModeBajista">
+      <svg viewBox="0 0 24 24"><path d="M3 8h18M3 12h18M3 16h18M7 5v14M13 5v14"/></svg>
+      <div><div class="t">Modo bajista</div><div class="a">Tabs de bajo con lápiz, y los acordes de siempre</div></div>
     </button>
     <button type="button" class="mode-picker-btn" id="btnPickModeCompositor">
       <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -1237,6 +1243,7 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
       <button type="button" data-view="chart">Tabla</button>
     </div>
     <div class="metro-dot" id="metroDot"></div>
+    <button class="btn small bass-only" id="btnPresentBass" title="Editar la tab de bajo">🎸 Tab</button>
     <button class="btn icon ghost" id="btnEditFromPresent" title="Editar esta canción"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
     <button class="btn icon ghost" id="btnExportPdfPresent" title="Exportar esta canción como PDF"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg></button>
     <button class="btn icon ghost hidden" id="btnYoutubePresent" title="Escuchar en YouTube"><svg viewBox="0 0 24 24" style="width:32px;height:32px;stroke:#ff3b30;"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="M10 9l5 3-5 3z" fill="var(--bg)" stroke="none"/></svg></button>
@@ -2826,6 +2833,7 @@ function renderLibrary(){
       <div class="meta">
         <span class="chip accent">${escapeHtml(s.key||'—')}</span>
         <span class="chip">${s.bpm||'—'} BPM</span>
+        ${ui.appMode === 'bajista' ? (songHasTabs(s) ? '<span class="chip accent">🎸 tab</span>' : '<span class="chip">sin tab</span>') : ''}
       </div>
     </div>`).join('');
   grid.querySelectorAll('.song-card').forEach(card=>{
@@ -7172,7 +7180,13 @@ function renderLyrics(song){
   const semitones = (song.transpose || 0) - (song.capo || 0);
   const html = chordHtmlForLyrics(song.lyrics, semitones);
   const tabsH = ui.appMode !== 'cantante' ? btTabsHtml(song) : '';
-  lyricsContent.innerHTML = (html && html.trim()) || tabsH ? (html||'') + tabsH : '<div class="line lyric-line">(Esta canción no tiene letra todavía)</div>';
+  if(ui.appMode === 'bajista'){
+    // Bass mode: the tab goes first; chords and lyrics stay underneath as the reference.
+    const hint = tabsH ? '' : '<div class="line lyric-line" style="color:var(--text-dim);">Esta canción no tiene tab de bajo. Tocá «🎸 Tab» arriba para crearla.</div>';
+    lyricsContent.innerHTML = hint + tabsH + (html||'');
+  } else {
+    lyricsContent.innerHTML = (html && html.trim()) || tabsH ? (html||'') + tabsH : '<div class="line lyric-line">(Esta canción no tiene letra todavía)</div>';
+  }
   if(tabsH){ btFitBlocks(lyricsContent); requestAnimationFrame(()=>btFitBlocks(lyricsContent)); setTimeout(()=>btFitBlocks(lyricsContent), 120); }
   applyShowChords();
 }
@@ -8838,12 +8852,14 @@ function chooseAppMode(mode){
   ui.appMode = mode;
   document.body.classList.toggle('mode-cantante', mode === 'cantante');
   document.body.classList.toggle('mode-compositor', mode === 'compositor');
+  document.body.classList.toggle('mode-bajista', mode === 'bajista');
   document.getElementById('modePickerScreen').classList.add('hidden');
   init();
   if(mode === 'compositor') switchView('compositor');
 }
 document.getElementById('btnPickModeCantante').addEventListener('click', ()=>chooseAppMode('cantante'));
 document.getElementById('btnPickModeMusico').addEventListener('click', ()=>chooseAppMode('musico'));
+document.getElementById('btnPickModeBajista').addEventListener('click', ()=>chooseAppMode('bajista'));
 document.getElementById('btnPickModeCompositor').addEventListener('click', ()=>chooseAppMode('compositor'));
 document.getElementById('btnBrandHome').addEventListener('click', ()=>{
   document.getElementById('modePickerScreen').classList.remove('hidden');
@@ -8911,7 +8927,7 @@ function btFitBlocks(root){
     const cols = +el.dataset.cols || 40;
     const pw = el.parentElement ? el.parentElement.clientWidth : 0;
     const avail = Math.max(120, (pw || window.innerWidth) - 8);
-    const fs = Math.max(9, Math.min(22, avail / (0.6 * cols)));
+    const fs = Math.max(9, Math.min(document.body.classList.contains('mode-bajista') ? 30 : 22, avail / (0.6 * cols)));
     el.style.setProperty('--tabfs', fs.toFixed(2) + 'px');
   });
 }
@@ -8938,8 +8954,9 @@ function btRestore(i){
   btSave(); btRender(); btUpdateUndoBtns();
 }
 function btSave(){ if(BT.song){ BT.song.updatedAt = todayISO(); saveState(); } }
-function openBassEditor(){
-  const s = ui.editingSongId && state.songs.find(x=>x.id===ui.editingSongId);
+function openBassEditor(id){
+  const sid = typeof id === 'string' ? id : ui.editingSongId;
+  const s = sid && state.songs.find(x=>x.id===sid);
   if(!s){ toast('Guarda la canción primero para añadirle una tab'); return; }
   BT.song = s; if(!Array.isArray(s.tabs)) s.tabs = [];
   if(!s.tabs.length){ s.tabs.push(btNewBlock(4, 'Bajo')); saveState(); }
@@ -8957,6 +8974,10 @@ function closeBassEditor(){
   const n = (BT.song && BT.song.tabs || []).length;
   const el = document.getElementById('btnEdBassTab');
   if(el) el.querySelector('.bt-count').textContent = n ? ' (' + n + ')' : '';
+  const pr = document.getElementById('present');
+  if(pr && !pr.classList.contains('hidden') && typeof currentPresentSong === 'function'){
+    const cs = currentPresentSong(); if(cs){ renderPresentContent(cs); }
+  }
 }
 function btRender(){
   const b = btCur(); if(!b) return;
@@ -9040,7 +9061,10 @@ function btChordPrompt(){
   });
 }
 // ---- events: chips, toolbar, grid taps
-document.getElementById('btnEdBassTab').addEventListener('click', openBassEditor);
+document.getElementById('btnEdBassTab').addEventListener('click', ()=>openBassEditor());
+document.getElementById('btnPresentBass').addEventListener('click', ()=>{
+  const cs = currentPresentSong(); if(cs) openBassEditor(cs.id);
+});
 document.getElementById('btnCloseBass').addEventListener('click', closeBassEditor);
 document.getElementById('btnBtUndo').addEventListener('click', ()=>btRestore(BT.si-1));
 document.getElementById('btnBtRedo').addEventListener('click', ()=>btRestore(BT.si+1));
