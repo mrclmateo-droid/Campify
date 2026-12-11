@@ -233,6 +233,10 @@ body.mode-bajista .bass-only{display:inline-flex; align-items:center;}
 .bt-keyrow button{flex:1; min-width:0; height:44px; font-size:17px; font-weight:700; font-family:var(--font-mono); border:1px solid var(--border); background:var(--bg-elev-2); color:var(--text); border-radius:9px; cursor:pointer; padding:0;}
 .bt-keyrow button:active{background:var(--bg-elev-3);}
 .bt-keyrow button.wide{flex:1.6; font-family:var(--font-ui); font-size:13px;}
+.bt-widths{display:inline-flex; gap:4px;}
+#bassInkBar [data-w]{width:42px; font-weight:800;}
+#bassInkBar [data-w][data-w="0"]{font-size:12px;} #bassInkBar [data-w][data-w="1"]{font-size:17px;} #bassInkBar [data-w][data-w="2"]{font-size:24px;}
+#bassInkBar [data-w].on{background:var(--accent); color:var(--accent-ink);}
 .bt-dot{width:34px; height:34px; border-radius:50%; border:2px solid var(--border); cursor:pointer; padding:0;}
 .bt-dot.on{border-color:var(--text); box-shadow:0 0 0 2px var(--bg-elev), 0 0 0 4px var(--text);}
 #bassInkBar .btn.on{background:var(--accent); color:var(--accent-ink);}
@@ -1386,6 +1390,7 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
     <button class="bt-dot" data-color="a" style="background:var(--accent);" title="Ámbar"></button>
     <button class="bt-dot" data-color="t" style="background:var(--text);" title="Texto"></button>
     <button class="bt-dot" data-color="v" style="background:var(--voice2);" title="Rosa"></button>
+    <span class="bt-widths"><button class="btn small" data-w="0" title="Fino">╱</button><button class="btn small" data-w="1" title="Medio">／</button><button class="btn small" data-w="2" title="Grueso">⟋</button></span>
     <button class="btn small" id="btnBtErase">Borrar trazo</button>
     <button class="btn small" id="btnBtFinger" title="Por defecto solo dibuja el Apple Pencil">Dedo</button>
     <button class="btn small danger" id="btnBtClearInk">Limpiar dibujo</button>
@@ -5445,7 +5450,7 @@ function buildSongPdfBlob(song, mode){
       const u = 0.6 * tsz;
       (t.ink||[]).forEach(st=>{
         if(!st.p || !st.p.length) return;
-        let op = (BT_PDF_COLORS[st.c]||BT_PDF_COLORS.a) + ' RG ' + (Math.max(0.6, (st.w||0.14)*u)).toFixed(2) + ' w 1 J 1 j ';
+        let op = (BT_PDF_COLORS[st.c]||BT_PDF_COLORS.a) + ' RG ' + (Math.max(0.6, (st.w||0.32)*u)).toFixed(2) + ' w 1 J 1 j ';
         st.p.forEach((q,i)=>{ op += (M + q[0]*u).toFixed(2) + ' ' + (y0 - q[1]*u).toFixed(2) + (i? ' l ' : ' m '); });
         if(st.p.length === 1) op += (M + st.p[0][0]*u + 0.1).toFixed(2) + ' ' + (y0 - st.p[0][1]*u).toFixed(2) + ' l ';
         pages[pg].push({raw: op + 'S\n'});
@@ -8874,6 +8879,7 @@ document.getElementById('btnBrandHome').addEventListener('click', ()=>{
    ============================================================ */
 const BT_LINE_U = 1.4/0.6;
 const BT_LABELS = ['G','D','A','E','B'];
+const BT_WIDTHS = [0.18, 0.32, 0.55];   // fino / medio / grueso (en unidades de carácter)
 const BT_COLORS = { a:'var(--accent)', t:'var(--text)', v:'var(--voice2)' };
 const BT_PDF_COLORS = { a:'0.72 0.47 0.11', t:'0 0 0', v:'0.70 0.24 0.42' };
 function songHasTabs(s){ return !!(s && Array.isArray(s.tabs) && s.tabs.some(t=>t && t.rows && t.rows.length)); }
@@ -8907,7 +8913,7 @@ function btStrokePath(p){
   return d + ` L${p[p.length-1][0]} ${p[p.length-1][1]}`;
 }
 function btInkPaths(ink){
-  return (ink||[]).map(s=>`<path data-c="${s.c||'a'}" d="${btStrokePath(s.p)}" fill="none" stroke="${BT_COLORS[s.c]||BT_COLORS.a}" stroke-width="${s.w||0.14}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  return (ink||[]).map(s=>`<path data-c="${s.c||'a'}" d="${btStrokePath(s.p)}" fill="none" stroke="${BT_COLORS[s.c]||BT_COLORS.a}" stroke-width="${s.w||0.32}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
 }
 function btTabsHtml(song, printWidthPx){
   if(!songHasTabs(song)) return '';
@@ -8934,7 +8940,7 @@ function btFitBlocks(root){
 window.addEventListener('resize', ()=>btFitBlocks(document.getElementById('lyricsContent')));
 
 /* ---------- Editor de tab (pantalla completa) ---------- */
-const BT = { song:null, idx:0, r:1, c:2, tool:'notes', color:'a', finger:false, stack:[], si:-1, drawing:null, last:null };
+const BT = { song:null, idx:0, r:1, c:2, tool:'notes', color:'a', wIdx:1, finger:false, stack:[], si:-1, drawing:null, last:null };
 function btCur(){ return BT.song && BT.song.tabs && BT.song.tabs[BT.idx]; }
 function btSnap(){
   const b = btCur(); if(!b) return;
@@ -8992,6 +8998,7 @@ function btRender(){
   document.getElementById('btnBtInk').classList.toggle('primary', BT.tool !== 'notes');
   document.querySelectorAll('#bassInkBar [data-color]').forEach(x=>x.classList.toggle('on', BT.tool==='pen' && x.dataset.color===BT.color));
   document.getElementById('btnBtErase').classList.toggle('on', BT.tool==='erase');
+  document.querySelectorAll('#bassInkBar [data-w]').forEach(x=>x.classList.toggle('on', +x.dataset.w === BT.wIdx));
   document.getElementById('btnBtFinger').classList.toggle('on', BT.finger);
   document.getElementById('btnBtStr').textContent = b.strings + ' cuerdas';
   // grid
@@ -9101,6 +9108,7 @@ document.getElementById('btnBtInk').addEventListener('click', ()=>{
 document.getElementById('bassInkBar').addEventListener('click', e=>{
   const b = e.target.closest('button'); if(!b) return;
   if(b.dataset.color){ BT.tool = 'pen'; BT.color = b.dataset.color; }
+  else if(b.dataset.w != null){ BT.tool = 'pen'; BT.wIdx = +b.dataset.w; }
   else if(b.id === 'btnBtErase'){ BT.tool = BT.tool === 'erase' ? 'pen' : 'erase'; }
   else if(b.id === 'btnBtFinger'){ BT.finger = !BT.finger; }
   else if(b.id === 'btnBtClearInk'){
@@ -9146,7 +9154,8 @@ document.getElementById('btnBtDelete').addEventListener('click', ()=>{
     e.preventDefault(); try{ svg.setPointerCapture(e.pointerId); }catch(_){}
     const erasing = BT.tool === 'erase' || e.button === 5 || (e.buttons & 32);
     if(erasing){ BT.drawing = {erase:true, changed: eraseAt(toU(e))}; if(BT.drawing.changed) svg.innerHTML = btInkPaths(btCur().ink); return; }
-    const w = e.pointerType === 'pen' && e.pressure ? 0.1 + e.pressure*0.1 : 0.14;
+    const base = BT_WIDTHS[BT.wIdx] || 0.32;
+    const w = e.pointerType === 'pen' && e.pressure ? base * (0.8 + e.pressure*0.4) : base;
     BT.drawing = { s:{c:BT.color, w:+w.toFixed(2), p:[toU(e)]} };
     btCur().ink.push(BT.drawing.s);
   });
