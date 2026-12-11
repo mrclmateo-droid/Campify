@@ -222,6 +222,9 @@ body.mode-bajista .bass-only{display:inline-flex; align-items:center;}
 .bt-c{display:inline-block; width:0.6em; height:1.4em; text-align:center; color:var(--text); font-weight:700; cursor:pointer;}
 .bt-row.chord .bt-c{color:var(--accent); font-weight:800;}
 .bt-c.cur{background:var(--accent); color:var(--accent-ink); border-radius:3px;}
+.bt-p{cursor:default; color:var(--text-dim);}
+.bt-first{box-shadow:inset 1px 0 0 var(--border);}
+.tab-note{font-size:14px; font-style:italic; color:var(--text-dim); margin:4px 0 0;}
 .bt-ink{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible;}
 #bassScreen.ink-on .bt-ink{pointer-events:auto; touch-action:pan-x pan-y pinch-zoom; cursor:crosshair;}
 #bassScreen.ink-on.finger-on .bt-ink{touch-action:none;}
@@ -1378,7 +1381,7 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
     <button class="btn icon ghost" id="btnCloseBass" title="Volver"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
     <div style="flex:1; min-width:0;">
       <div style="font-size:15px; font-weight:650;">Tab de bajo</div>
-      <div style="font-size:12px; color:var(--text-dim);" id="bassSongTitle"></div>
+      <div style="font-size:12px; color:var(--text-dim);"><span id="bassSongTitle"></span> · <span id="bassBarInfo"></span></div>
     </div>
     <button type="button" class="btn small" id="btnBtUndo" title="Deshacer" disabled>↶</button>
     <button type="button" class="btn small" id="btnBtRedo" title="Rehacer" disabled style="margin-right:6px;">↷</button>
@@ -1405,9 +1408,12 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
       <button class="wide" data-k="bar">| Barra</button><button class="wide" data-k="chord">Acorde</button>
     </div>
     <div class="bt-keyrow">
-      <button class="wide" data-k="addbar">＋ Compás</button><button class="wide" data-k="addcols">＋ 8 cols</button>
-      <button class="wide" id="btnBtStr">4 cuerdas</button><button class="wide" id="btnBtName">Nombre</button>
-      <button class="wide" id="btnBtDelete" style="color:var(--danger);">Eliminar</button>
+      <button class="wide" data-k="addbar">＋ Compás</button><button class="wide" data-k="delbar" style="color:var(--danger);">－ Compás</button>
+      <button class="wide" id="btnBtBpl">2 por línea</button><button class="wide" data-k="addcols">＋ 8 cols</button>
+    </div>
+    <div class="bt-keyrow">
+      <button class="wide" id="btnBtName">Parte</button><button class="wide" id="btnBtNote">Nota</button>
+      <button class="wide" id="btnBtStr">4 cuerdas</button><button class="wide" id="btnBtDelete" style="color:var(--danger);">Eliminar tab</button>
     </div>
   </div>
 </div>
@@ -5438,15 +5444,15 @@ function buildSongPdfBlob(song, mode){
   });
   // Tab de bajo: filas en Courier + el dibujo del lápiz como trazos vectoriales.
   if(mode !== 'lyrics-only' && songHasTabs(song)){
-    song.tabs.filter(t=>t && t.rows && t.rows.length).forEach(t=>{
-      const cols = Math.max(...t.rows.map(r=>r.length));
+    song.tabs.filter(t=>t && ((t.bars && t.bars.length) || (t.rows && t.rows.length))).forEach(t=>{
+      const L = btLayout(t), cols = L.cols;
       const tsz = Math.max(6, Math.min(11, (PW - 2*M) / (0.6 * cols)));
-      const blockH = t.rows.length * tsz * 1.4 + (t.name ? tsz*1.4 : 0) + 8;
+      const blockH = L.rows.length * tsz * 1.4 + (t.name ? tsz*1.4 : 0) + (t.note ? tsz*1.6 : 0) + 8;
       if(y - blockH < M + 16 && y < PH - M - 20){ pages.push([]); y = PH - M; }
       y -= 8;
       if(t.name) put(t.name, 'F2', tsz, '0 g');
       const y0 = y, pg = pages.length - 1;
-      t.rows.forEach((row,i)=> put(row, i===0 ? 'F2' : 'F1', tsz, i===0 ? '0 0.25 0.6 rg' : '0 g'));
+      L.rows.forEach((row,i)=> put(row || ' ', L.kinds[i]==='chord' ? 'F2' : 'F1', tsz, L.kinds[i]==='chord' ? '0 0.25 0.6 rg' : '0 g'));
       const u = 0.6 * tsz;
       (t.ink||[]).forEach(st=>{
         if(!st.p || !st.p.length) return;
@@ -5455,6 +5461,7 @@ function buildSongPdfBlob(song, mode){
         if(st.p.length === 1) op += (M + st.p[0][0]*u + 0.1).toFixed(2) + ' ' + (y0 - st.p[0][1]*u).toFixed(2) + ' l ';
         pages[pg].push({raw: op + 'S\n'});
       });
+      if(t.note) put('» ' + t.note, 'F1', tsz, '0.35 g');
       y -= 4;
     });
   }
@@ -8871,36 +8878,71 @@ document.getElementById('btnBrandHome').addEventListener('click', ()=>{
 });
 
 /* ============================================================
-   TAB DE BAJO: bloques de tab en ASCII + capa de tinta (Apple Pencil)
-   song.tabs = [{id, name, strings:4|5, rows:[chordRow, ...stringRows], ink:[{c,w,p:[[x,y]..]}]}]
-   Las coordenadas de la tinta están en "unidades de carácter" (1 = ancho de una letra
-   monoespaciada; una línea mide 1.4em/0.6em ≈ 2.333), así que escalan igual en pantalla,
-   en presentación y en el PDF.
+   TAB DE BAJO: compases en ASCII + capa de tinta (Apple Pencil)
+   song.tabs = [{id, name, note, strings:4|5, bpl, bars:[{c, r:[…]}], ink:[{c,w,p:[[x,y]..]}]}]
+   - bars: cada compás guarda su fila de acordes (c) y una fila por cuerda (r), con la barra de cierre incluida.
+   - bpl: compases por línea (0 = todos en una sola línea).
+   - La tinta usa "unidades de carácter" (1 = ancho de una letra monoespaciada; una línea mide
+     1.4em/0.6em ≈ 2.333), así escala igual en pantalla, en reproducción y en el PDF.
    ============================================================ */
 const BT_LINE_U = 1.4/0.6;
 const BT_LABELS = ['G','D','A','E','B'];
-const BT_WIDTHS = [0.18, 0.32, 0.55];   // fino / medio / grueso (en unidades de carácter)
+const BT_BARW = 32;
+const BT_WIDTHS = [0.18, 0.32, 0.55];   // fino / medio / grueso
 const BT_COLORS = { a:'var(--accent)', t:'var(--text)', v:'var(--voice2)' };
 const BT_PDF_COLORS = { a:'0.72 0.47 0.11', t:'0 0 0', v:'0.70 0.24 0.42' };
-function songHasTabs(s){ return !!(s && Array.isArray(s.tabs) && s.tabs.some(t=>t && t.rows && t.rows.length)); }
+const BT_PARTS = ['Intro','Verso','Pre-estribillo','Estribillo','A','B','C','Puente','Solo','Final'];
+function songHasTabs(s){ return !!(s && Array.isArray(s.tabs) && s.tabs.some(t=>t && ((t.bars && t.bars.length) || (t.rows && t.rows.length)))); }
+function btBlankBar(strings, w){
+  w = w || BT_BARW;
+  return { c:' '.repeat(w+1), r: Array.from({length:strings}, ()=>'-'.repeat(w) + '|') };
+}
 function btNewBlock(strings, name){
   strings = strings === 5 ? 5 : 4;
-  const w = 32;
-  const rows = ['  ' + ' '.repeat(w+1)];
-  for(let i=0;i<strings;i++) rows.push(BT_LABELS[i] + '|' + '-'.repeat(w) + '|');
-  return { id: uid(), name: name || '', strings, rows, ink: [] };
+  return { id: uid(), name: name || '', note:'', strings, bpl:2, bars:[btBlankBar(strings), btBlankBar(strings)], ink:[] };
 }
-function btNormalize(b){
-  const len = Math.max(3, ...b.rows.map(r=>r.length));
-  b.rows = b.rows.map((r,i)=> r + (i===0 ? ' ' : '-').repeat(len - r.length));
+// Tabs saved by the first version stored one long set of rows: split them into bars.
+function btMigrate(b){
+  if(b.bars && b.bars.length){ if(b.rows) delete b.rows; if(b.note === undefined) b.note = ''; return b; }
+  const rows = b.rows || [];
+  b.strings = b.strings || Math.max(1, rows.length - 1);
+  const len = Math.max(0, ...rows.map(r=>r.length));
+  const R = rows.slice(1).map(r=>r.padEnd(len,'-')), C = (rows[0]||'').padEnd(len,' ');
+  const bars = []; let start = 2;
+  for(let k=2;k<len;k++){
+    if(R.length && R.every(r=>r[k]==='|')){ bars.push({c:C.slice(start,k+1), r:R.map(r=>r.slice(start,k+1))}); start = k+1; }
+  }
+  if(start < len) bars.push({c:C.slice(start), r:R.map(r=>r.slice(start))});
+  if(!bars.length) bars.push(btBlankBar(b.strings));
+  b.bars = bars; if(b.bpl === undefined) b.bpl = 0; b.note = b.note || ''; delete b.rows;
   return b;
 }
-function btSetChar(b, r, c, ch){
-  const pad = r===0 ? ' ' : '-';
-  let row = b.rows[r];
-  if(c >= row.length) row = row + pad.repeat(c - row.length + 1);
-  b.rows[r] = row.slice(0,c) + ch + row.slice(c+1);
-  btNormalize(b);
+function btFixBar(bar, ns){
+  while(bar.r.length < ns) bar.r.push('-'.repeat(Math.max(1, (bar.c||' ').length - 1)) + '|');
+  if(bar.r.length > ns) bar.r.length = ns;
+  const len = Math.max(1, (bar.c||'').length, ...bar.r.map(x=>x.length));
+  bar.c = (bar.c||'').padEnd(len,' ');
+  bar.r = bar.r.map(x=>x.padEnd(len,'-'));
+}
+// Lays the bars out in lines of `bpl` bars. Returns flat display rows + what each cell maps to.
+function btLayout(b){
+  btMigrate(b);
+  const ns = b.strings || 4, labels = BT_LABELS.slice(0, ns);
+  const per = b.bpl > 0 ? b.bpl : b.bars.length;
+  const rows = [], kinds = [], meta = [], maps = [];
+  for(let s0=0, sys=0; s0 < b.bars.length; s0 += per, sys++){
+    if(sys > 0){ rows.push(''); kinds.push('blank'); meta.push(null); }
+    let chord = '  ', strs = labels.map(l=>l + '|'), col = 2; const map = [];
+    b.bars.slice(s0, s0+per).forEach((bar,i)=>{
+      btFixBar(bar, ns);
+      map.push({bar:s0+i, start:col, len:bar.c.length});
+      chord += bar.c; strs = strs.map((x,k)=>x + bar.r[k]); col += bar.c.length;
+    });
+    rows.push(chord); kinds.push('chord'); meta.push({sys, r:0});
+    strs.forEach((x,k)=>{ rows.push(x); kinds.push('str'); meta.push({sys, r:k+1}); });
+    maps.push(map);
+  }
+  return { rows, kinds, meta, maps, cols: Math.max(3, ...rows.map(r=>r.length)) };
 }
 function btStrokePath(p){
   if(!p || !p.length) return '';
@@ -8917,14 +8959,16 @@ function btInkPaths(ink){
 }
 function btTabsHtml(song, printWidthPx){
   if(!songHasTabs(song)) return '';
-  return song.tabs.filter(t=>t && t.rows && t.rows.length).map(t=>{
-    const cols = Math.max(...t.rows.map(r=>r.length)), n = t.rows.length;
-    const lines = t.rows.map((r,i)=>`<div class="bt-line${i===0?' chord':''}">${escapeHtml(r) || ' '}</div>`).join('');
+  return song.tabs.filter(t=>t && ((t.bars && t.bars.length) || (t.rows && t.rows.length))).map(t=>{
+    const L = btLayout(t), cols = L.cols, n = L.rows.length;
+    const lines = L.rows.map((r,i)=>`<div class="bt-line${L.kinds[i]==='chord'?' chord':''}">${escapeHtml(r) || ' '}</div>`).join('');
     const fsStyle = printWidthPx ? ` style="--tabfs:${Math.max(7, Math.min(13, printWidthPx/(0.6*cols))).toFixed(2)}px"` : '';
     return `<div class="tab-block" data-cols="${cols}"${fsStyle}>`
       + (t.name ? `<div class="line section-label tab-name">${escapeHtml(t.name)}</div>` : '')
       + `<div class="tab-scroll"><div class="tab-wrap" style="width:${cols*0.6}em;height:${n*1.4}em">${lines}`
-      + `<svg class="bt-ink" viewBox="0 0 ${cols} ${(n*BT_LINE_U).toFixed(3)}" preserveAspectRatio="none">${btInkPaths(t.ink)}</svg></div></div></div>`;
+      + `<svg class="bt-ink" viewBox="0 0 ${cols} ${(n*BT_LINE_U).toFixed(3)}" preserveAspectRatio="none">${btInkPaths(t.ink)}</svg></div></div>`
+      + (t.note ? `<div class="tab-note">${escapeHtml(t.note)}</div>` : '')
+      + `</div>`;
   }).join('');
 }
 // Fit every tab block to the width it has (never bigger than the lyrics text).
@@ -8940,11 +8984,11 @@ function btFitBlocks(root){
 window.addEventListener('resize', ()=>btFitBlocks(document.getElementById('lyricsContent')));
 
 /* ---------- Editor de tab (pantalla completa) ---------- */
-const BT = { song:null, idx:0, r:1, c:2, tool:'notes', color:'a', wIdx:1, finger:false, stack:[], si:-1, drawing:null, last:null };
+const BT = { song:null, idx:0, bar:0, r:1, c:0, tool:'notes', color:'a', wIdx:1, finger:false, stack:[], si:-1, drawing:null, last:null };
 function btCur(){ return BT.song && BT.song.tabs && BT.song.tabs[BT.idx]; }
 function btSnap(){
   const b = btCur(); if(!b) return;
-  const s = JSON.stringify({rows:b.rows, ink:b.ink, strings:b.strings, name:b.name});
+  const s = JSON.stringify({bars:b.bars, ink:b.ink, strings:b.strings, name:b.name, note:b.note, bpl:b.bpl});
   if(BT.stack[BT.si] === s) return;
   BT.stack = BT.stack.slice(0, BT.si+1); BT.stack.push(s);
   if(BT.stack.length > 80) BT.stack.shift();
@@ -8954,20 +8998,28 @@ function btUpdateUndoBtns(){
   document.getElementById('btnBtUndo').disabled = BT.si <= 0;
   document.getElementById('btnBtRedo').disabled = BT.si >= BT.stack.length-1;
 }
+function btClampCursor(){
+  const b = btCur(); if(!b) return;
+  BT.bar = Math.max(0, Math.min(b.bars.length-1, BT.bar));
+  BT.r = Math.max(0, Math.min(b.strings, BT.r));
+  BT.c = Math.max(0, Math.min(b.bars[BT.bar].c.length-1, BT.c));
+}
 function btRestore(i){
   const b = btCur(); if(!b || i<0 || i>=BT.stack.length) return;
   BT.si = i; Object.assign(b, JSON.parse(BT.stack[i]));
-  btSave(); btRender(); btUpdateUndoBtns();
+  btClampCursor(); btSave(); btRender(); btUpdateUndoBtns();
 }
 function btSave(){ if(BT.song){ BT.song.updatedAt = todayISO(); saveState(); } }
+function btResetCursor(){ BT.bar = 0; BT.r = 1; BT.c = 0; BT.last = null; BT.stack = []; BT.si = -1; btSnap(); }
 function openBassEditor(id){
   const sid = typeof id === 'string' ? id : ui.editingSongId;
   const s = sid && state.songs.find(x=>x.id===sid);
   if(!s){ toast('Guarda la canción primero para añadirle una tab'); return; }
   BT.song = s; if(!Array.isArray(s.tabs)) s.tabs = [];
   if(!s.tabs.length){ s.tabs.push(btNewBlock(4, 'Bajo')); saveState(); }
+  s.tabs.forEach(btMigrate);
   BT.idx = Math.min(BT.idx, s.tabs.length-1); if(BT.idx<0) BT.idx = 0;
-  BT.tool = 'notes'; BT.r = 1; BT.c = 2; BT.stack = []; BT.si = -1; btSnap();
+  BT.tool = 'notes'; btResetCursor();
   document.getElementById('bassSongTitle').textContent = s.title || 'Sin título';
   document.getElementById('bassScreen').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
@@ -8985,14 +9037,13 @@ function closeBassEditor(){
     const cs = currentPresentSong(); if(cs){ renderPresentContent(cs); }
   }
 }
+const BT_BPL_LABEL = n => n > 0 ? n + (n===1 ? ' compás por línea' : ' compases por línea') : 'Todos en una línea';
 function btRender(){
   const b = btCur(); if(!b) return;
-  btNormalize(b);
-  // block chips
+  btMigrate(b); btClampCursor();
   const chips = document.getElementById('bassChips');
   chips.innerHTML = BT.song.tabs.map((t,i)=>`<button class="btn small${i===BT.idx?' primary':''}" data-i="${i}">${escapeHtml(t.name || ('Tab ' + (i+1)))}</button>`).join('')
     + `<button class="btn small" data-add="1">＋ Tab</button>`;
-  // tool state
   document.getElementById('bassScreen').classList.toggle('ink-on', BT.tool !== 'notes');
   document.getElementById('bassScreen').classList.toggle('finger-on', BT.finger);
   document.getElementById('btnBtInk').classList.toggle('primary', BT.tool !== 'notes');
@@ -9001,73 +9052,124 @@ function btRender(){
   document.querySelectorAll('#bassInkBar [data-w]').forEach(x=>x.classList.toggle('on', +x.dataset.w === BT.wIdx));
   document.getElementById('btnBtFinger').classList.toggle('on', BT.finger);
   document.getElementById('btnBtStr').textContent = b.strings + ' cuerdas';
+  document.getElementById('btnBtBpl').textContent = b.bpl > 0 ? b.bpl + ' por línea' : 'Una línea';
+  document.getElementById('btnBtNote').classList.toggle('primary', !!b.note);
+  document.getElementById('bassBarInfo').textContent = 'Compás ' + (BT.bar+1) + ' de ' + b.bars.length;
   // grid
-  const cols = b.rows[0].length, n = b.rows.length;
+  const L = btLayout(b), cols = L.cols, n = L.rows.length;
   const stage = document.getElementById('bassStage');
   const avail = Math.max(160, stage.clientWidth - 20);
-  const fs = Math.max(13, Math.min(26, avail / (0.6 * cols)));
+  const fs = Math.max(12, Math.min(26, avail / (0.6 * cols)));
   const wrap = document.getElementById('bassWrap');
   wrap.style.fontSize = fs + 'px';
   wrap.style.width = (cols*0.6) + 'em'; wrap.style.height = (n*1.4) + 'em';
   const showCursor = BT.tool === 'notes';
-  wrap.querySelector('.bt-grid').innerHTML = b.rows.map((row,r)=>
-    `<div class="bt-row${r===0?' chord':''}">` + [...row].map((ch,c)=>{
-      const cur = showCursor && r===BT.r && c===BT.c ? ' cur' : '';
-      return `<span class="bt-c${cur}" data-r="${r}" data-c="${c}">${ch===' ' ? '&nbsp;' : escapeHtml(ch)}</span>`;
-    }).join('') + `</div>`).join('');
+  wrap.querySelector('.bt-grid').innerHTML = L.rows.map((row,i)=>{
+    if(L.kinds[i] === 'blank') return '<div class="bt-row"></div>';
+    const m = L.meta[i], map = L.maps[m.sys];
+    return `<div class="bt-row${m.r===0?' chord':''}">` + [...row].map((ch,c)=>{
+      const e = ch===' ' ? '&nbsp;' : escapeHtml(ch);
+      if(c < 2) return `<span class="bt-c bt-p">${e}</span>`;
+      const seg = map.find(x=>c >= x.start && c < x.start + x.len); if(!seg) return `<span class="bt-c bt-p">${e}</span>`;
+      const off = c - seg.start;
+      const cur = showCursor && seg.bar===BT.bar && m.r===BT.r && off===BT.c ? ' cur' : '';
+      const first = off===0 ? ' bt-first' : '';
+      return `<span class="bt-c${cur}${first}" data-b="${seg.bar}" data-r="${m.r}" data-c="${off}">${e}</span>`;
+    }).join('') + `</div>`;
+  }).join('');
   const svg = wrap.querySelector('.bt-ink');
   svg.setAttribute('viewBox', `0 0 ${cols} ${(n*BT_LINE_U).toFixed(3)}`);
   svg.innerHTML = btInkPaths(b.ink);
 }
-// ---- typing on the grid
+// ---- editing helpers
+function btGet(bar, r){ return r===0 ? bar.c : bar.r[r-1]; }
+function btSetChar(bar, r, c, ch){
+  if(r === 0) bar.c = bar.c.slice(0,c) + ch + bar.c.slice(c+1);
+  else bar.r[r-1] = bar.r[r-1].slice(0,c) + ch + bar.r[r-1].slice(c+1);
+}
+function btInsertCols(bar, n, at){
+  at = at == null ? bar.c.length - 1 : at;
+  bar.c = bar.c.slice(0,at) + ' '.repeat(n) + bar.c.slice(at);
+  bar.r = bar.r.map(x=>x.slice(0,at) + '-'.repeat(n) + x.slice(at));
+}
+function btCommit(){ btSnap(); btSave(); btRender(); }
 function btType(ch){
   const b = btCur(); if(!b) return;
-  const now = Date.now();
-  let c = BT.c;
-  // a second digit typed right after the first (e.g. 1 then 2 → 12) goes in the next column
-  if(/\d/.test(ch) && BT.last && BT.last.r===BT.r && BT.last.c===BT.c && now-BT.last.t<1100 && /\d/.test(b.rows[BT.r][BT.c])){ c = BT.c + 1; }
-  if(c < 2) c = 2;
-  btSetChar(b, BT.r, c, ch);
-  BT.c = c; BT.last = {r:BT.r, c, t:now};
-  btSnap(); btSave(); btRender();
+  const bar = b.bars[BT.bar]; btFixBar(bar, b.strings);
+  const now = Date.now(); let c = BT.c;
+  const here = btGet(bar, BT.r)[c] || '';
+  // a second digit typed right after the first (1 then 2 → 12) goes in the next column
+  if(/\d/.test(ch) && BT.last && BT.last.b===BT.bar && BT.last.r===BT.r && BT.last.c===BT.c && now-BT.last.t<1100 && /\d/.test(here)) c++;
+  if(ch !== '|' && c >= bar.c.length - 1) btInsertCols(bar, c - (bar.c.length - 2));
+  btSetChar(bar, BT.r, c, ch);
+  BT.c = c; BT.last = {b:BT.bar, r:BT.r, c, t:now};
+  btCommit();
 }
 function btBackspace(){
   const b = btCur(); if(!b) return;
-  btSetChar(b, BT.r, BT.c, BT.r===0 ? ' ' : '-');
-  BT.last = null; btSnap(); btSave(); btRender();
+  btSetChar(b.bars[BT.bar], BT.r, BT.c, BT.r===0 ? ' ' : '-');
+  BT.last = null; btCommit();
 }
 function btBarLine(){
   const b = btCur(); if(!b) return;
-  for(let r=1;r<b.rows.length;r++) btSetChar(b, r, BT.c, '|');
-  btSnap(); btSave(); btRender();
+  const bar = b.bars[BT.bar];
+  for(let r=1;r<=b.strings;r++) btSetChar(bar, r, BT.c, '|');
+  btCommit();
 }
 function btMove(dr, dc){
   const b = btCur(); if(!b) return;
-  BT.r = Math.max(0, Math.min(b.rows.length-1, BT.r + dr));
-  BT.c = Math.max(2, Math.min(b.rows[0].length-1, BT.c + dc));
-  BT.last = null; btRender();
+  BT.r = Math.max(0, Math.min(b.strings, BT.r + dr));
+  let c = BT.c + dc, bi = BT.bar;
+  if(c < 0){ if(bi > 0){ bi--; c = b.bars[bi].c.length - 1; } else c = 0; }
+  else if(c >= b.bars[bi].c.length){ if(bi < b.bars.length-1){ bi++; c = 0; } else c = b.bars[bi].c.length - 1; }
+  BT.bar = bi; BT.c = c; BT.last = null; btRender();
   const cell = document.querySelector('#bassWrap .bt-c.cur'); if(cell) cell.scrollIntoView({block:'nearest', inline:'nearest'});
 }
 function btAddBar(){
   const b = btCur(); if(!b) return;
-  b.rows = b.rows.map((r,i)=> r + (i===0 ? ' '.repeat(33) : '-'.repeat(32) + '|'));
-  btSnap(); btSave(); btRender();
+  const w = Math.max(8, b.bars[BT.bar].c.length - 1);
+  b.bars.splice(BT.bar + 1, 0, btBlankBar(b.strings, w));
+  BT.bar++; BT.c = 0; BT.last = null; btCommit();
+}
+function btDelBar(){
+  const b = btCur(); if(!b) return;
+  if(b.bars.length <= 1){ b.bars[0] = btBlankBar(b.strings); toast('Compás vaciado'); }
+  else { b.bars.splice(BT.bar, 1); BT.bar = Math.max(0, BT.bar - 1); toast('Compás eliminado'); }
+  BT.c = 0; BT.last = null; btCommit();
 }
 function btAddCols(){
   const b = btCur(); if(!b) return;
-  b.rows = b.rows.map((r,i)=> r + (i===0 ? ' ' : '-').repeat(8));
-  btSnap(); btSave(); btRender();
+  btInsertCols(b.bars[BT.bar], 8); btCommit();
 }
 function btChordPrompt(){
   const b = btCur(); if(!b) return;
-  const col = BT.c;
-  promptSheet('Acorde o texto sobre la tab', 'Ej: Dm   (también x3, A, G…)', '', v=>{
-    const t = v.slice(0,12);
-    for(let i=0;i<t.length;i++) btSetChar(b, 0, col+i, t[i]);
-    btSnap(); btSave(); btRender();
+  const bi = BT.bar, col = BT.c;
+  promptSheet('Acorde o texto sobre la tab', 'Ej: Dm, x3, Corte…', '', v=>{
+    const bar = b.bars[bi]; if(!bar) return;
+    const t = v.slice(0,16);
+    if(col + t.length > bar.c.length - 1) btInsertCols(bar, col + t.length - (bar.c.length - 1));
+    for(let i=0;i<t.length;i++) btSetChar(bar, 0, col+i, t[i]);
+    btCommit();
   });
 }
-// ---- events: chips, toolbar, grid taps
+function btNameSheet(){
+  const b = btCur(); if(!b) return;
+  openSheetHtml(`
+    <h2>Nombre de la parte</h2>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 14px;">
+      ${BT_PARTS.map(n=>`<button class="btn small${b.name===n?' primary':''}" data-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}
+    </div>
+    <div class="field"><input type="text" id="sheetInput" placeholder="Otro nombre…" value="${escapeHtml(b.name||'')}"></div>
+    <div class="sheet-actions">
+      <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
+      <button class="btn primary" id="sheetOk" style="flex:1;">Guardar</button>
+    </div>`);
+  const done = v=>{ b.name = v; closeSheet(); btCommit(); };
+  document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.getElementById('sheetOk').addEventListener('click', ()=>done(document.getElementById('sheetInput').value.trim()));
+  document.querySelectorAll('#sheetBody [data-name]').forEach(x=>x.addEventListener('click', ()=>done(x.dataset.name)));
+}
+// ---- events
 document.getElementById('btnEdBassTab').addEventListener('click', ()=>openBassEditor());
 document.getElementById('btnPresentBass').addEventListener('click', ()=>{
   const cs = currentPresentSong(); if(cs) openBassEditor(cs.id);
@@ -9081,12 +9183,12 @@ document.getElementById('bassChips').addEventListener('click', e=>{
     BT.song.tabs.push(btNewBlock(btCur() ? btCur().strings : 4, '')); BT.idx = BT.song.tabs.length-1;
     saveState();
   } else { BT.idx = +bt.dataset.i; }
-  BT.r = 1; BT.c = 2; BT.stack = []; BT.si = -1; btSnap(); btRender();
+  btResetCursor(); btRender();
 });
 document.getElementById('bassWrap').addEventListener('click', e=>{
   if(BT.tool !== 'notes') return;
-  const cell = e.target.closest('.bt-c'); if(!cell) return;
-  BT.r = +cell.dataset.r; BT.c = Math.max(2, +cell.dataset.c); BT.last = null; btRender();
+  const cell = e.target.closest('.bt-c[data-b]'); if(!cell) return;
+  BT.bar = +cell.dataset.b; BT.r = +cell.dataset.r; BT.c = +cell.dataset.c; BT.last = null; btRender();
 });
 document.getElementById('bassKeys').addEventListener('click', e=>{
   const k = e.target.closest('button'); if(!k) return;
@@ -9099,6 +9201,7 @@ document.getElementById('bassKeys').addEventListener('click', e=>{
   if(a === 'down') return btMove(1,0);
   if(a === 'chord') return btChordPrompt();
   if(a === 'addbar') return btAddBar();
+  if(a === 'delbar') return btDelBar();
   if(a === 'addcols') return btAddCols();
   if(a != null) btType(a);
 });
@@ -9112,35 +9215,43 @@ document.getElementById('bassInkBar').addEventListener('click', e=>{
   else if(b.id === 'btnBtErase'){ BT.tool = BT.tool === 'erase' ? 'pen' : 'erase'; }
   else if(b.id === 'btnBtFinger'){ BT.finger = !BT.finger; }
   else if(b.id === 'btnBtClearInk'){
-    const t = btCur(); if(t && t.ink.length) confirmSheet('Borrar el dibujo', 'Se borra todo lo dibujado con el lápiz en esta tab (los números quedan).', ()=>{ t.ink = []; btSnap(); btSave(); btRender(); }, 'Borrar');
+    const t = btCur(); if(t && t.ink.length) confirmSheet('Borrar el dibujo', 'Se borra todo lo dibujado con el lápiz en esta tab (los números quedan).', ()=>{ t.ink = []; btCommit(); }, 'Borrar');
     return;
   }
   btRender();
 });
 document.getElementById('btnBtStr').addEventListener('click', ()=>{
   const b = btCur(); if(!b) return;
-  if(b.strings === 4){ b.rows.push('B|' + '-'.repeat(b.rows[0].length-2)); b.strings = 5; }
-  else { b.rows.pop(); b.strings = 4; if(BT.r >= b.rows.length) BT.r = b.rows.length-1; }
-  btNormalize(b); btSnap(); btSave(); btRender();
+  if(b.strings === 4){ b.bars.forEach(bar=>bar.r.push('-'.repeat(bar.c.length - 1) + '|')); b.strings = 5; }
+  else { b.bars.forEach(bar=>bar.r.pop()); b.strings = 4; }
+  btClampCursor(); btCommit();
 });
-document.getElementById('btnBtName').addEventListener('click', ()=>{
+document.getElementById('btnBtBpl').addEventListener('click', ()=>{
   const b = btCur(); if(!b) return;
-  promptSheet('Nombre de la tab', 'Ej: Intro, Estribillo…', b.name || '', v=>{ b.name = v; btSnap(); btSave(); btRender(); });
+  const order = [1,2,3,4,0];
+  b.bpl = order[(order.indexOf(b.bpl) + 1) % order.length];
+  toast(BT_BPL_LABEL(b.bpl) + ' (el dibujo del lápiz no se reacomoda)');
+  btCommit();
+});
+document.getElementById('btnBtName').addEventListener('click', btNameSheet);
+document.getElementById('btnBtNote').addEventListener('click', ()=>{
+  const b = btCur(); if(!b) return;
+  promptSheet('Nota debajo de la tab', 'Ej: corte · vuelve a Intro · x3', b.note || '', v=>{ b.note = v; btCommit(); });
 });
 document.getElementById('btnBtDelete').addEventListener('click', ()=>{
   const b = btCur(); if(!b) return;
-  confirmSheet('Eliminar tab', 'Se elimina esta tab con su dibujo.', ()=>{
+  confirmSheet('Eliminar tab', 'Se elimina esta tab entera, con su dibujo.', ()=>{
     BT.song.tabs.splice(BT.idx,1); BT.idx = Math.max(0, BT.idx-1);
     if(!BT.song.tabs.length) BT.song.tabs.push(btNewBlock(4,'Bajo'));
-    saveState(); BT.r = 1; BT.c = 2; BT.stack = []; BT.si = -1; btSnap(); btRender();
+    saveState(); btResetCursor(); btRender();
   }, 'Eliminar');
 });
 // ---- ink: Apple Pencil (pointerType 'pen'); finger only if "Dedo" is on
 (function(){
   const svg = document.querySelector('#bassWrap .bt-ink');
   const toU = e=>{
-    const r = svg.getBoundingClientRect(), b = btCur(); const cols = b.rows[0].length;
-    return [ +((e.clientX - r.left) / r.width * cols).toFixed(2), +((e.clientY - r.top) / r.height * b.rows.length * BT_LINE_U).toFixed(2) ];
+    const r = svg.getBoundingClientRect(), L = btLayout(btCur());
+    return [ +((e.clientX - r.left) / r.width * L.cols).toFixed(2), +((e.clientY - r.top) / r.height * L.rows.length * BT_LINE_U).toFixed(2) ];
   };
   const accepts = e => e.pointerType === 'pen' || e.pointerType === 'mouse' || (BT.finger && e.pointerType === 'touch');
   const eraseAt = pt=>{
