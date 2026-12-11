@@ -218,12 +218,15 @@ body.mode-bajista .bass-only{display:inline-flex; align-items:center;}
 #bassStage{flex:1; min-height:0; overflow:auto; padding:14px 10px 24px; -webkit-overflow-scrolling:touch;}
 #bassWrap{position:relative; font-family:var(--font-mono); line-height:1.4; margin:0 auto;}
 .bt-grid{position:absolute; inset:0;}
+#bassPartName{margin:0 auto 4px; font-family:var(--font-mono); font-weight:800; color:var(--accent); letter-spacing:.04em; text-transform:uppercase; min-height:1.4em;}
+#bassPartName.empty{color:var(--text-faint); font-weight:600; text-transform:none; letter-spacing:0;}
 .bt-row{height:1.4em; white-space:pre; display:flex;}
 .bt-c{display:inline-block; width:0.6em; height:1.4em; text-align:center; color:var(--text); font-weight:700; cursor:pointer;}
 .bt-row.chord .bt-c{color:var(--accent); font-weight:800;}
 .bt-c.cur{background:var(--accent); color:var(--accent-ink); border-radius:3px;}
 .bt-p{cursor:default; color:var(--text-dim);}
 .bt-first{box-shadow:inset 1px 0 0 var(--border);}
+#lyricsContent .tab-block .line.section-label.tab-name{color:var(--accent); font-weight:800; font-size:1.05em; letter-spacing:.06em; margin:0 0 -4px;}
 .tab-note{font-size:14px; font-style:italic; color:var(--text-dim); margin:4px 0 0;}
 .bt-ink{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible;}
 #bassScreen.ink-on .bt-ink{pointer-events:auto; touch-action:pan-x pan-y pinch-zoom; cursor:crosshair;}
@@ -1388,12 +1391,14 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
     <button type="button" class="btn small" id="btnBtInk" title="Dibujar con el lápiz">✏️ Lápiz</button>
   </div>
   <div id="bassChips"></div>
-  <div id="bassStage"><div id="bassWrap"><div class="bt-grid"></div><svg class="bt-ink" viewBox="0 0 40 10" preserveAspectRatio="none"></svg></div></div>
+  <div id="bassStage"><div id="bassPartName"></div><div id="bassWrap"><div class="bt-grid"></div><svg class="bt-ink" viewBox="0 0 40 10" preserveAspectRatio="none"></svg></div></div>
   <div id="bassInkBar">
     <button class="bt-dot" data-color="a" style="background:var(--accent);" title="Ámbar"></button>
     <button class="bt-dot" data-color="t" style="background:var(--text);" title="Texto"></button>
     <button class="bt-dot" data-color="v" style="background:var(--voice2);" title="Rosa"></button>
     <span class="bt-widths"><button class="btn small" data-w="0" title="Fino">╱</button><button class="btn small" data-w="1" title="Medio">／</button><button class="btn small" data-w="2" title="Grueso">⟋</button></span>
+    <button class="btn small" id="btnBtAddBarInk" title="Agregar un compás al final">＋ Compás</button>
+    <button class="btn small" id="btnBtDelBarInk" title="Quitar el último compás" style="color:var(--danger);">－ Compás</button>
     <button class="btn small" id="btnBtErase">Borrar trazo</button>
     <button class="btn small" id="btnBtFinger" title="Por defecto solo dibuja el Apple Pencil">Dedo</button>
     <button class="btn small danger" id="btnBtClearInk">Limpiar dibujo</button>
@@ -8984,7 +8989,7 @@ function btFitBlocks(root){
 window.addEventListener('resize', ()=>btFitBlocks(document.getElementById('lyricsContent')));
 
 /* ---------- Editor de tab (pantalla completa) ---------- */
-const BT = { song:null, idx:0, bar:0, r:1, c:0, tool:'notes', color:'a', wIdx:1, finger:false, stack:[], si:-1, drawing:null, last:null };
+const BT = { song:null, idx:0, bar:0, r:1, c:0, tool:'notes', color:'t', wIdx:1, finger:false, stack:[], si:-1, drawing:null, last:null };
 function btCur(){ return BT.song && BT.song.tabs && BT.song.tabs[BT.idx]; }
 function btSnap(){
   const b = btCur(); if(!b) return;
@@ -9063,6 +9068,9 @@ function btRender(){
   const wrap = document.getElementById('bassWrap');
   wrap.style.fontSize = fs + 'px';
   wrap.style.width = (cols*0.6) + 'em'; wrap.style.height = (n*1.4) + 'em';
+  const pn = document.getElementById('bassPartName');
+  pn.style.fontSize = Math.max(13, fs*0.95) + 'px'; pn.style.width = (cols*0.6*fs) + 'px';
+  pn.textContent = b.name || 'Sin nombre · tocá «Parte»'; pn.classList.toggle('empty', !b.name);
   const showCursor = BT.tool === 'notes';
   wrap.querySelector('.bt-grid').innerHTML = L.rows.map((row,i)=>{
     if(L.kinds[i] === 'blank') return '<div class="bt-row"></div>';
@@ -9214,6 +9222,8 @@ document.getElementById('bassInkBar').addEventListener('click', e=>{
   else if(b.dataset.w != null){ BT.tool = 'pen'; BT.wIdx = +b.dataset.w; }
   else if(b.id === 'btnBtErase'){ BT.tool = BT.tool === 'erase' ? 'pen' : 'erase'; }
   else if(b.id === 'btnBtFinger'){ BT.finger = !BT.finger; }
+  else if(b.id === 'btnBtAddBarInk'){ const t = btCur(); BT.bar = t.bars.length-1; BT.c = 0; btAddBar(); return; }
+  else if(b.id === 'btnBtDelBarInk'){ const t = btCur(); BT.bar = t.bars.length-1; BT.c = 0; btDelBar(); return; }
   else if(b.id === 'btnBtClearInk'){
     const t = btCur(); if(t && t.ink.length) confirmSheet('Borrar el dibujo', 'Se borra todo lo dibujado con el lápiz en esta tab (los números quedan).', ()=>{ t.ink = []; btCommit(); }, 'Borrar');
     return;
