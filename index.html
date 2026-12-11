@@ -218,8 +218,8 @@ body.mode-bajista .bass-only{display:inline-flex; align-items:center;}
 #bassStage{flex:1; min-height:0; overflow:auto; padding:14px 10px 24px; -webkit-overflow-scrolling:touch;}
 #bassWrap{position:relative; font-family:var(--font-mono); line-height:1.4; margin:0 auto;}
 .bt-grid{position:absolute; inset:0;}
-#bassPartName{margin:0 auto 4px; font-family:var(--font-mono); font-weight:800; color:var(--accent); letter-spacing:.04em; text-transform:uppercase; min-height:1.4em;}
-#bassPartName.empty{color:var(--text-faint); font-weight:600; text-transform:none; letter-spacing:0;}
+#bassScreen .bt-row.name .bt-c{color:var(--accent); font-weight:800; text-transform:uppercase; cursor:pointer;}
+#bassScreen .bt-row.note .bt-c{color:var(--text-dim); font-style:italic; font-weight:500; cursor:pointer;}
 .bt-row{height:1.4em; white-space:pre; display:flex;}
 .bt-c{display:inline-block; width:0.6em; height:1.4em; text-align:center; color:var(--text); font-weight:700; cursor:pointer;}
 .bt-row.chord .bt-c{color:var(--accent); font-weight:800;}
@@ -252,6 +252,8 @@ body.mode-bajista .bass-only{display:inline-flex; align-items:center;}
 .tab-wrap{position:relative; font-family:var(--font-mono); font-size:var(--tabfs,16px); line-height:1.4; white-space:pre;}
 .tab-wrap .bt-line{height:1.4em; white-space:pre; color:var(--text); font-weight:700;}
 .tab-wrap .bt-line.chord{color:var(--accent); font-weight:800;}
+.tab-wrap .bt-line.name{color:var(--accent); font-weight:800; text-transform:uppercase;}
+.tab-wrap .bt-line.note{color:var(--text-dim); font-style:italic; font-weight:500;}
 .tab-wrap .bt-ink{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible;}
 
 /* ---- fullscreen chord chart editor ---- */
@@ -1391,7 +1393,7 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
     <button type="button" class="btn small" id="btnBtInk" title="Dibujar con el lápiz">✏️ Lápiz</button>
   </div>
   <div id="bassChips"></div>
-  <div id="bassStage"><div id="bassPartName"></div><div id="bassWrap"><div class="bt-grid"></div><svg class="bt-ink" viewBox="0 0 40 10" preserveAspectRatio="none"></svg></div></div>
+  <div id="bassStage"><div id="bassWrap"><div class="bt-grid"></div><svg class="bt-ink" viewBox="0 0 40 10" preserveAspectRatio="none"></svg></div></div>
   <div id="bassInkBar">
     <button class="bt-dot" data-color="a" style="background:var(--accent);" title="Ámbar"></button>
     <button class="bt-dot" data-color="t" style="background:var(--text);" title="Texto"></button>
@@ -5452,12 +5454,12 @@ function buildSongPdfBlob(song, mode){
     song.tabs.filter(t=>t && ((t.bars && t.bars.length) || (t.rows && t.rows.length))).forEach(t=>{
       const L = btLayout(t), cols = L.cols;
       const tsz = Math.max(6, Math.min(11, (PW - 2*M) / (0.6 * cols)));
-      const blockH = L.rows.length * tsz * 1.4 + (t.name ? tsz*1.4 : 0) + (t.note ? tsz*1.6 : 0) + 8;
+      const blockH = L.rows.length * tsz * 1.4 + 8;
       if(y - blockH < M + 16 && y < PH - M - 20){ pages.push([]); y = PH - M; }
       y -= 8;
-      if(t.name) put(t.name, 'F2', tsz, '0 g');
       const y0 = y, pg = pages.length - 1;
-      L.rows.forEach((row,i)=> put(row || ' ', L.kinds[i]==='chord' ? 'F2' : 'F1', tsz, L.kinds[i]==='chord' ? '0 0.25 0.6 rg' : '0 g'));
+      L.rows.forEach((row,i)=>{ const k = L.kinds[i];
+        put(row || ' ', (k==='chord'||k==='name') ? 'F2' : 'F1', tsz, k==='chord' ? '0 0.25 0.6 rg' : k==='name' ? '0.55 0.33 0.05 rg' : k==='note' ? '0.35 g' : '0 g'); });
       const u = 0.6 * tsz;
       (t.ink||[]).forEach(st=>{
         if(!st.p || !st.p.length) return;
@@ -5466,7 +5468,6 @@ function buildSongPdfBlob(song, mode){
         if(st.p.length === 1) op += (M + st.p[0][0]*u + 0.1).toFixed(2) + ' ' + (y0 - st.p[0][1]*u).toFixed(2) + ' l ';
         pages[pg].push({raw: op + 'S\n'});
       });
-      if(t.note) put('» ' + t.note, 'F1', tsz, '0.35 g');
       y -= 4;
     });
   }
@@ -8900,15 +8901,24 @@ const BT_PARTS = ['Intro','Verso','Pre-estribillo','Estribillo','A','B','C','Pue
 function songHasTabs(s){ return !!(s && Array.isArray(s.tabs) && s.tabs.some(t=>t && ((t.bars && t.bars.length) || (t.rows && t.rows.length)))); }
 function btBlankBar(strings, w){
   w = w || BT_BARW;
-  return { c:' '.repeat(w+1), r: Array.from({length:strings}, ()=>'-'.repeat(w) + '|') };
+  return { c:' '.repeat(w+1), r: Array.from({length:strings}, ()=>'-'.repeat(w) + '|'), name:'', note:'' };
 }
 function btNewBlock(strings, name){
   strings = strings === 5 ? 5 : 4;
-  return { id: uid(), name: name || '', note:'', strings, bpl:2, bars:[btBlankBar(strings), btBlankBar(strings)], ink:[] };
+  const b = { id: uid(), name:'', note:'', strings, bpl:2, bars:[btBlankBar(strings), btBlankBar(strings)], ink:[] };
+  if(name) b.bars[0].name = name;
+  return b;
 }
 // Tabs saved by the first version stored one long set of rows: split them into bars.
+function btMigrateNames(b){
+  // the first versions kept one name and one note per tab: move them onto the bars
+  b.bars.forEach(x=>{ if(x.name === undefined) x.name = ''; if(x.note === undefined) x.note = ''; });
+  if(b.name){ if(!b.bars[0].name) b.bars[0].name = b.name; b.name = ''; }
+  if(b.note){ const last = b.bars[b.bars.length-1]; if(!last.note) last.note = b.note; b.note = ''; }
+  return b;
+}
 function btMigrate(b){
-  if(b.bars && b.bars.length){ if(b.rows) delete b.rows; if(b.note === undefined) b.note = ''; return b; }
+  if(b.bars && b.bars.length){ if(b.rows) delete b.rows; return btMigrateNames(b); }
   const rows = b.rows || [];
   b.strings = b.strings || Math.max(1, rows.length - 1);
   const len = Math.max(0, ...rows.map(r=>r.length));
@@ -8919,8 +8929,8 @@ function btMigrate(b){
   }
   if(start < len) bars.push({c:C.slice(start), r:R.map(r=>r.slice(start))});
   if(!bars.length) bars.push(btBlankBar(b.strings));
-  b.bars = bars; if(b.bpl === undefined) b.bpl = 0; b.note = b.note || ''; delete b.rows;
-  return b;
+  b.bars = bars; if(b.bpl === undefined) b.bpl = 0; delete b.rows;
+  return btMigrateNames(b);
 }
 function btFixBar(bar, ns){
   while(bar.r.length < ns) bar.r.push('-'.repeat(Math.max(1, (bar.c||' ').length - 1)) + '|');
@@ -8935,16 +8945,22 @@ function btLayout(b){
   const ns = b.strings || 4, labels = BT_LABELS.slice(0, ns);
   const per = b.bpl > 0 ? b.bpl : b.bars.length;
   const rows = [], kinds = [], meta = [], maps = [];
+  const place = (arr, at, txt)=>{ for(let i=0;i<txt.length && at+i<arr.length;i++) arr[at+i] = txt[i]; };
   for(let s0=0, sys=0; s0 < b.bars.length; s0 += per, sys++){
-    if(sys > 0){ rows.push(''); kinds.push('blank'); meta.push(null); }
     let chord = '  ', strs = labels.map(l=>l + '|'), col = 2; const map = [];
-    b.bars.slice(s0, s0+per).forEach((bar,i)=>{
+    const slice = b.bars.slice(s0, s0+per);
+    slice.forEach((bar,i)=>{
       btFixBar(bar, ns);
       map.push({bar:s0+i, start:col, len:bar.c.length});
       chord += bar.c; strs = strs.map((x,k)=>x + bar.r[k]); col += bar.c.length;
     });
+    // one row above (part names) and one below (notes), each text starting at its bar
+    const nameRow = Array(chord.length + 60).fill(' '), noteRow = Array(chord.length + 60).fill(' ');
+    map.forEach(m=>{ const bar = b.bars[m.bar]; if(bar.name) place(nameRow, m.start, bar.name); if(bar.note) place(noteRow, m.start, bar.note); });
+    rows.push(nameRow.join('').replace(/\s+$/,'')); kinds.push('name'); meta.push({sys, r:-1});
     rows.push(chord); kinds.push('chord'); meta.push({sys, r:0});
     strs.forEach((x,k)=>{ rows.push(x); kinds.push('str'); meta.push({sys, r:k+1}); });
+    rows.push(noteRow.join('').replace(/\s+$/,'')); kinds.push('note'); meta.push({sys, r:ns+1});
     maps.push(map);
   }
   return { rows, kinds, meta, maps, cols: Math.max(3, ...rows.map(r=>r.length)) };
@@ -8966,13 +8982,11 @@ function btTabsHtml(song, printWidthPx){
   if(!songHasTabs(song)) return '';
   return song.tabs.filter(t=>t && ((t.bars && t.bars.length) || (t.rows && t.rows.length))).map(t=>{
     const L = btLayout(t), cols = L.cols, n = L.rows.length;
-    const lines = L.rows.map((r,i)=>`<div class="bt-line${L.kinds[i]==='chord'?' chord':''}">${escapeHtml(r) || ' '}</div>`).join('');
+    const lines = L.rows.map((r,i)=>`<div class="bt-line ${L.kinds[i]}">${escapeHtml(r) || ' '}</div>`).join('');
     const fsStyle = printWidthPx ? ` style="--tabfs:${Math.max(7, Math.min(13, printWidthPx/(0.6*cols))).toFixed(2)}px"` : '';
     return `<div class="tab-block" data-cols="${cols}"${fsStyle}>`
-      + (t.name ? `<div class="line section-label tab-name">${escapeHtml(t.name)}</div>` : '')
       + `<div class="tab-scroll"><div class="tab-wrap" style="width:${cols*0.6}em;height:${n*1.4}em">${lines}`
       + `<svg class="bt-ink" viewBox="0 0 ${cols} ${(n*BT_LINE_U).toFixed(3)}" preserveAspectRatio="none">${btInkPaths(t.ink)}</svg></div></div>`
-      + (t.note ? `<div class="tab-note">${escapeHtml(t.note)}</div>` : '')
       + `</div>`;
   }).join('');
 }
@@ -8993,7 +9007,7 @@ const BT = { song:null, idx:0, bar:0, r:1, c:0, tool:'notes', color:'t', wIdx:1,
 function btCur(){ return BT.song && BT.song.tabs && BT.song.tabs[BT.idx]; }
 function btSnap(){
   const b = btCur(); if(!b) return;
-  const s = JSON.stringify({bars:b.bars, ink:b.ink, strings:b.strings, name:b.name, note:b.note, bpl:b.bpl});
+  const s = JSON.stringify({bars:b.bars, ink:b.ink, strings:b.strings, bpl:b.bpl});
   if(BT.stack[BT.si] === s) return;
   BT.stack = BT.stack.slice(0, BT.si+1); BT.stack.push(s);
   if(BT.stack.length > 80) BT.stack.shift();
@@ -9021,7 +9035,7 @@ function openBassEditor(id){
   const s = sid && state.songs.find(x=>x.id===sid);
   if(!s){ toast('Guarda la canción primero para añadirle una tab'); return; }
   BT.song = s; if(!Array.isArray(s.tabs)) s.tabs = [];
-  if(!s.tabs.length){ s.tabs.push(btNewBlock(4, 'Bajo')); saveState(); }
+  if(!s.tabs.length){ s.tabs.push(btNewBlock(4, '')); saveState(); }
   s.tabs.forEach(btMigrate);
   BT.idx = Math.min(BT.idx, s.tabs.length-1); if(BT.idx<0) BT.idx = 0;
   BT.tool = 'notes'; btResetCursor();
@@ -9047,7 +9061,7 @@ function btRender(){
   const b = btCur(); if(!b) return;
   btMigrate(b); btClampCursor();
   const chips = document.getElementById('bassChips');
-  chips.innerHTML = BT.song.tabs.map((t,i)=>`<button class="btn small${i===BT.idx?' primary':''}" data-i="${i}">${escapeHtml(t.name || ('Tab ' + (i+1)))}</button>`).join('')
+  chips.innerHTML = BT.song.tabs.map((t,i)=>`<button class="btn small${i===BT.idx?' primary':''}" data-i="${i}">${escapeHtml(t.name || (t.bars && t.bars[0] && t.bars[0].name) || ('Tab ' + (i+1)))}</button>`).join('')
     + `<button class="btn small" data-add="1">＋ Tab</button>`;
   document.getElementById('bassScreen').classList.toggle('ink-on', BT.tool !== 'notes');
   document.getElementById('bassScreen').classList.toggle('finger-on', BT.finger);
@@ -9058,7 +9072,8 @@ function btRender(){
   document.getElementById('btnBtFinger').classList.toggle('on', BT.finger);
   document.getElementById('btnBtStr').textContent = b.strings + ' cuerdas';
   document.getElementById('btnBtBpl').textContent = b.bpl > 0 ? b.bpl + ' por línea' : 'Una línea';
-  document.getElementById('btnBtNote').classList.toggle('primary', !!b.note);
+  document.getElementById('btnBtNote').classList.toggle('primary', !!b.bars[BT.bar].note);
+  document.getElementById('btnBtName').classList.toggle('primary', !!b.bars[BT.bar].name);
   document.getElementById('bassBarInfo').textContent = 'Compás ' + (BT.bar+1) + ' de ' + b.bars.length;
   // grid
   const L = btLayout(b), cols = L.cols, n = L.rows.length;
@@ -9068,14 +9083,12 @@ function btRender(){
   const wrap = document.getElementById('bassWrap');
   wrap.style.fontSize = fs + 'px';
   wrap.style.width = (cols*0.6) + 'em'; wrap.style.height = (n*1.4) + 'em';
-  const pn = document.getElementById('bassPartName');
-  pn.style.fontSize = Math.max(13, fs*0.95) + 'px'; pn.style.width = (cols*0.6*fs) + 'px';
-  pn.textContent = b.name || 'Sin nombre · tocá «Parte»'; pn.classList.toggle('empty', !b.name);
   const showCursor = BT.tool === 'notes';
   wrap.querySelector('.bt-grid').innerHTML = L.rows.map((row,i)=>{
     if(L.kinds[i] === 'blank') return '<div class="bt-row"></div>';
     const m = L.meta[i], map = L.maps[m.sys];
-    return `<div class="bt-row${m.r===0?' chord':''}">` + [...row].map((ch,c)=>{
+    const rowCls = m.r===0 ? ' chord' : m.r<0 ? ' name' : m.r>b.strings ? ' note' : '';
+    return `<div class="bt-row${rowCls}">` + [...row].map((ch,c)=>{
       const e = ch===' ' ? '&nbsp;' : escapeHtml(ch);
       if(c < 2) return `<span class="bt-c bt-p">${e}</span>`;
       const seg = map.find(x=>c >= x.start && c < x.start + x.len); if(!seg) return `<span class="bt-c bt-p">${e}</span>`;
@@ -9162,18 +9175,21 @@ function btChordPrompt(){
 }
 function btNameSheet(){
   const b = btCur(); if(!b) return;
+  const bar = b.bars[BT.bar]; const cur = bar.name || '';
   openSheetHtml(`
-    <h2>Nombre de la parte</h2>
+    <h2>Nombre de la parte · compás ${BT.bar+1}</h2>
     <div style="display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 14px;">
-      ${BT_PARTS.map(n=>`<button class="btn small${b.name===n?' primary':''}" data-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}
+      ${BT_PARTS.map(n=>`<button class="btn small${cur===n?' primary':''}" data-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}
     </div>
-    <div class="field"><input type="text" id="sheetInput" placeholder="Otro nombre…" value="${escapeHtml(b.name||'')}"></div>
+    <div class="field"><input type="text" id="sheetInput" placeholder="Otro nombre…" maxlength="30" value="${escapeHtml(cur)}"></div>
     <div class="sheet-actions">
       <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
+      <button class="btn ghost" id="sheetClear" style="flex:1; color:var(--danger);">Quitar</button>
       <button class="btn primary" id="sheetOk" style="flex:1;">Guardar</button>
     </div>`);
-  const done = v=>{ b.name = v; closeSheet(); btCommit(); };
+  const done = v=>{ bar.name = v; closeSheet(); btCommit(); };
   document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.getElementById('sheetClear').addEventListener('click', ()=>done(''));
   document.getElementById('sheetOk').addEventListener('click', ()=>done(document.getElementById('sheetInput').value.trim()));
   document.querySelectorAll('#sheetBody [data-name]').forEach(x=>x.addEventListener('click', ()=>done(x.dataset.name)));
 }
@@ -9196,7 +9212,10 @@ document.getElementById('bassChips').addEventListener('click', e=>{
 document.getElementById('bassWrap').addEventListener('click', e=>{
   if(BT.tool !== 'notes') return;
   const cell = e.target.closest('.bt-c[data-b]'); if(!cell) return;
-  BT.bar = +cell.dataset.b; BT.r = +cell.dataset.r; BT.c = +cell.dataset.c; BT.last = null; btRender();
+  const rr = +cell.dataset.r, bb = btCur();
+  BT.bar = +cell.dataset.b;
+  if(rr >= 0 && rr <= bb.strings){ BT.r = rr; BT.c = +cell.dataset.c; } else { BT.c = 0; }
+  BT.last = null; btRender();
 });
 document.getElementById('bassKeys').addEventListener('click', e=>{
   const k = e.target.closest('button'); if(!k) return;
@@ -9246,13 +9265,14 @@ document.getElementById('btnBtBpl').addEventListener('click', ()=>{
 document.getElementById('btnBtName').addEventListener('click', btNameSheet);
 document.getElementById('btnBtNote').addEventListener('click', ()=>{
   const b = btCur(); if(!b) return;
-  promptSheet('Nota debajo de la tab', 'Ej: corte · vuelve a Intro · x3', b.note || '', v=>{ b.note = v; btCommit(); });
+  const bar = b.bars[BT.bar];
+  promptSheet('Nota debajo del compás ' + (BT.bar+1), 'Ej: corte · vuelve a Intro', bar.note || '', v=>{ bar.note = v.slice(0,60); btCommit(); });
 });
 document.getElementById('btnBtDelete').addEventListener('click', ()=>{
   const b = btCur(); if(!b) return;
   confirmSheet('Eliminar tab', 'Se elimina esta tab entera, con su dibujo.', ()=>{
     BT.song.tabs.splice(BT.idx,1); BT.idx = Math.max(0, BT.idx-1);
-    if(!BT.song.tabs.length) BT.song.tabs.push(btNewBlock(4,'Bajo'));
+    if(!BT.song.tabs.length) BT.song.tabs.push(btNewBlock(4,''));
     saveState(); btResetCursor(); btRender();
   }, 'Eliminar');
 });
