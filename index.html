@@ -1507,6 +1507,10 @@ body.stage-mode .present-play{display:none !important;}
         <button type="button" class="btn" id="btnCellInsertAfter">+ Compás después</button>
       </div>
       <div class="cell-editor-actions">
+        <button type="button" class="btn" id="btnCellCopyPrev" title="Copia los acordes del compás anterior en este compás">Copiar compás anterior</button>
+        <button type="button" class="btn" id="btnCellRepeatLine" title="Duplica toda la línea (4 compases) justo debajo">Repetir línea</button>
+      </div>
+      <div class="cell-editor-actions">
         <button type="button" class="btn" id="btnCellMergeNext" title="Combina este compás con el siguiente en uno solo">Unir con el siguiente</button>
         <button type="button" class="btn" id="btnCellRepeatTimes" title="Repite este compás varias veces seguidas">Repetir ×N</button>
       </div>
@@ -4639,6 +4643,14 @@ function duplicateChartSection(index){
 document.getElementById('chartPreviewFull').addEventListener('click', e=>{
   const dupBtn = e.target.closest('[data-dup-section]');
   if(dupBtn){ duplicateChartSection(Number(dupBtn.dataset.dupSection)); return; }
+  const repLineBtn = e.target.closest('[data-repline-section]');
+  if(repLineBtn){
+    const sec = Number(repLineBtn.dataset.replineSection);
+    const ch = parseChartText(document.getElementById('fChartText').value);
+    const n = ch.sections[sec] ? ch.sections[sec].measures.length : 0;
+    if(n) repeatLineAt(sec, Math.floor((n-1)/4));
+    return;
+  }
   const addLineBtn = e.target.closest('[data-addline-section]');
   if(addLineBtn){ addBlankLineToSection(Number(addLineBtn.dataset.addlineSection)); return; }
   const timeSigBtn = e.target.closest('[data-timesig-section]');
@@ -4992,6 +5004,47 @@ function insertMeasureRelative(offset){
   if(inp) inp.focus();
   toast('Compás insertado');
 }
+// Duplica una línea completa (grupos de 4 compases) justo debajo de ella.
+function repeatLineAt(sectionIdx, lineIdx){
+  const chart = parseChartText(document.getElementById('fChartText').value);
+  const section = chart.sections[sectionIdx];
+  if(!section) return;
+  const start = lineIdx * 4, end = Math.min(start + 4, section.measures.length);
+  const copy = section.measures.slice(start, end).map(m=>({ text:m.text, ending:null }));
+  if(!copy.length) return;
+  section.measures.splice(end, 0, ...copy);
+  document.getElementById('fChartText').value = chartToText(chart);
+  updateChartPreview();
+  toast('Línea repetida');
+  return end;
+}
+document.getElementById('btnCellRepeatLine').addEventListener('click', ()=>{
+  if(!cellEditCtx) return;
+  const { sectionIdx, measureIdx } = cellEditCtx;
+  commitCellEdit();
+  cellEditCtx = null;
+  document.getElementById('cellEditDock').classList.add('hidden');
+  document.getElementById('cellPaletteSheet').classList.add('hidden');
+  repeatLineAt(sectionIdx, Math.floor(measureIdx/4));
+});
+document.getElementById('btnCellCopyPrev').addEventListener('click', ()=>{
+  if(!cellEditCtx) return;
+  const { sectionIdx, measureIdx } = cellEditCtx;
+  commitCellEdit();
+  const chart = parseChartText(document.getElementById('fChartText').value);
+  const section = chart.sections[sectionIdx];
+  if(!section || !section.measures[measureIdx]) return;
+  let prev = null;
+  if(measureIdx > 0) prev = section.measures[measureIdx-1];
+  else if(sectionIdx > 0){ const ps = chart.sections[sectionIdx-1].measures; prev = ps[ps.length-1]; }
+  if(!prev || !(prev.text||'').trim()){ toast('No hay compás anterior para copiar'); return; }
+  section.measures[measureIdx].text = prev.text;
+  document.getElementById('fChartText').value = chartToText(chart);
+  updateChartPreview();
+  cellEditCtx = null;
+  openCellEdit(sectionIdx, measureIdx, 0);
+  toast('Copiado: ' + prev.text);
+});
 document.getElementById('btnCellInsertBefore').addEventListener('click', ()=>insertMeasureRelative(0));
 document.getElementById('btnCellInsertAfter').addEventListener('click', ()=>insertMeasureRelative(1));
 // Fixes the most common problem with "Generar desde la letra": every chord
@@ -7116,7 +7169,7 @@ function chartSectionHtml(section, interactive){
   const nameHtml = section.name ? `<span class="chart-name">${escapeHtml(section.name)}</span>` : '';
   const repeatTag = (section.repeat||0) > 1 ? `<span class="chart-repeat-tag">× ${section.repeat}</span>` : '';
   const dupBtn = interactive ? `<button type="button" class="chart-dup-btn" data-dup-section="${section.__idx}" title="Duplicar sección">⧉</button>` : '';
-  const addLineBtn = interactive ? `<button type="button" class="chart-addline-btn" data-addline-section="${section.__idx}">+ Agregar línea</button>` : '';
+  const addLineBtn = interactive ? `<button type="button" class="chart-addline-btn" data-addline-section="${section.__idx}">+ Agregar línea</button> <button type="button" class="chart-addline-btn" data-repline-section="${section.__idx}" title="Duplica la última línea de esta sección">⧉ Repetir última línea</button>` : '';
   // Shown so it's clear each CELL is one whole measure, counted in this many
   // beats — not one beat itself, which is easy to assume just by looking at
   // a grid of same-sized boxes with no other cue.
