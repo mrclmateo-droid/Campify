@@ -9446,6 +9446,7 @@ function buildTimeline(chart, semis){
 }
 
 /* ---- Notas a tocar ---- */
+const PATS = [['Automático (según el compás)',''],['Folk  D.DU.UDU','D.DU.UDU'],['Corcheas  DUDUDUDU','DUDUDUDU'],['Pop  D.D.DUDU','D.D.DUDU'],['Baladas  D...D.U.','D...D.U.'],['Negras  D.D.D.D.','D.D.D.D.'],['Reggae  .U.U.U.U','.U.U.U.U'],['Vals 3/4  D.DUDU','D.DUDU']];
 const STRUM = { 8:'D.DU.UDU', 6:'D.DUDU', 4:'D.DU' };
 const ARP = [0,2,3,4,3,2,3,2];
 function genNotes(tl, bpm, o){
@@ -9470,7 +9471,8 @@ function genNotes(tl, bpm, o){
       for(let b=0; b<M.beats; b++) N.push({ t:M.start+b, k:'c', acc:b===0 });
     }
     // Guitarra
-    const pat = STRUM[M.beats*2] || 'DU'.repeat(M.beats);
+    const custom = String(o.pat||'').toUpperCase().replace(/-/g,'.').replace(/[^DU.]/g,'');
+    const pat = custom || STRUM[M.beats*2] || 'DU'.repeat(M.beats);
     const chordAt = time => evs.find(e=> e.t <= time + 1e-6 && time < e.t + e.dur - 1e-6);
     const strumNotes = (t, notes, dir, vel, dur)=>{
       const seq = dir === 'U' ? notes.slice(-4).reverse() : notes;
@@ -9650,7 +9652,7 @@ const PL = { playing:false, ctx:null, g:null, sf:{ guitar:null, bass:null }, sfN
 function cfg(){
   const s = state.settings;
   if(!s.play) s.play = {};
-  return Object.assign(s.play, Object.assign({ style:'rasgueo', bass:true, drums:true, countIn:true, metro:false, loop:true, vg:0.8, vb:0.8, vd:0.55 }, s.play));
+  return Object.assign(s.play, Object.assign({ style:'rasgueo', pat:'', bass:true, drums:true, countIn:true, metro:false, loop:true, vg:0.8, vb:0.8, vd:0.55 }, s.play));
 }
 async function loadStoredSf(){
   if(PL.sfLoaded) return; PL.sfLoaded = true;
@@ -9930,6 +9932,10 @@ async function openSettings(){
         <option value="arpegio"${c.style==='arpegio'?' selected':''}>Arpegio</option>
         <option value="acorde"${c.style==='acorde'?' selected':''}>Acorde suelto (uno por cambio)</option>
       </select></div>
+    <div class="field"><label>Ritmo del rasgueo (una letra por corchea: D abajo, U arriba, . silencio)</label>
+      <select id="plPat">${PATS.map(p=>`<option value="${p[1]}"${(c.pat||'')===p[1]?' selected':''}>${p[0]}</option>`).join('')}${PATS.some(p=>p[1]===(c.pat||''))?'':`<option value="${escapeHtml(c.pat)}" selected>Personalizado: ${escapeHtml(c.pat)}</option>`}</select>
+      <input type="text" id="plPatCustom" placeholder="O escribí el tuyo, ej: D.DU.UDU" value="${escapeHtml(c.pat||'')}" autocapitalize="characters" autocomplete="off" spellcheck="false" style="margin-top:8px;">
+    </div>
     ${chk('plBass','Bajo (toca la fundamental)',c.bass)}
     ${chk('plDrums','Batería simple',c.drums)}
     ${chk('plCount','Cuenta previa de un compás',c.countIn)}
@@ -9946,14 +9952,15 @@ async function openSettings(){
   const $ = id => document.getElementById(id);
   const apply = ()=>{
     const s = cfg();
-    s.style = $('plStyle').value; s.bass = $('plBass').checked; s.drums = $('plDrums').checked;
+    s.style = $('plStyle').value; s.pat = $('plPatCustom').value.trim(); s.bass = $('plBass').checked; s.drums = $('plDrums').checked;
     s.countIn = $('plCount').checked; s.metro = $('plMetro').checked; s.loop = $('plLoop').checked;
     s.vg = +$('plVg').value; s.vb = +$('plVb').value; s.vd = +$('plVd').value;
     const b = parseInt($('plBpm').value, 10); if(b >= 30 && b <= 300 && src){ PL.bpmFor = src.id; PL.bpmOverride = b; }
     if(PL.g){ PL.g.gb.gain.value = s.vg; PL.g.bb.gain.value = s.vb; PL.g.db.gain.value = s.vd; }
     saveState();
   };
-  ['plStyle','plBass','plDrums','plCount','plMetro','plLoop','plVg','plVb','plVd','plBpm'].forEach(id=> $(id).addEventListener('change', apply));
+  ['plStyle','plPatCustom','plBass','plDrums','plCount','plMetro','plLoop','plVg','plVb','plVd','plBpm'].forEach(id=> $(id).addEventListener('change', apply));
+  $('plPat').addEventListener('change', ()=>{ $('plPatCustom').value = $('plPat').value; apply(); });
   ['guitar','bass'].forEach(slot=>{
     $('plLoad_'+slot).addEventListener('click', ()=>{
       const f = $('plFile'); f.value = '';
