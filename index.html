@@ -862,11 +862,10 @@ body.stage-mode .present-play{display:none !important;}
 
 #chartFreeBody{flex-direction:column;}
 #chartFreeWrite{flex:1.3; min-height:0; display:flex; flex-direction:column;}
-#fChartFree{
-  flex:1; min-height:160px; width:100%; resize:none; border:0; outline:none; color:var(--text); background:transparent;
-  font-family:var(--font-mono); font-size:30px; line-height:1.9; padding:14px 18px; caret-color:var(--accent);
-  white-space:pre-wrap; overflow-y:auto; -webkit-user-select:text; user-select:text; touch-action:manipulation;
-}
+#fChartFreeRows{flex:1; min-height:160px; overflow-y:auto; padding:8px 14px 40vh; -webkit-overflow-scrolling:touch;}
+.free-row{display:block; width:100%; height:68px; border:0; border-bottom:1px solid color-mix(in srgb, var(--border) 55%, transparent); outline:none; background:transparent; color:var(--text);
+  font-family:var(--font-mono); font-size:32px; padding:0 4px; caret-color:var(--accent); border-radius:0; touch-action:auto; -webkit-user-select:text; user-select:text;}
+.free-row:focus{background:color-mix(in srgb, var(--accent) 7%, transparent);}
 #chartFreeKeys{display:flex; gap:6px; padding:6px 12px; overflow-x:auto; border-top:1px solid var(--border); flex:none;}
 #chartFreeCheck{flex:1; min-height:0; overflow-y:auto; border-top:1px solid var(--border); background:var(--bg-elev); padding:10px 14px;}
 #chartFreePreview .free-pending{opacity:.45; outline:2px dashed var(--text-dim); outline-offset:-2px;}
@@ -1493,7 +1492,8 @@ body.stage-mode .present-play{display:none !important;}
 
   <div class="chart-editor-body hidden" id="chartFreeBody">
     <div id="chartFreeWrite">
-      <textarea id="fChartFree" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" inputmode="text" enterkeyhint="enter"></textarea>
+      <textarea id="fChartFree" tabindex="-1" aria-hidden="true" style="display:none;"></textarea>
+      <div id="fChartFreeRows"></div>
       <div id="chartFreeKeys">
         <button type="button" class="btn small" data-ins=" | ">|</button>
         <button type="button" class="btn small" data-ins="\n">↵</button>
@@ -3334,23 +3334,44 @@ function freeTextFromChart(chart){
     return head + '\n' + (s.measures||[]).map(m=> measureToToken(m).trim() || '_').join('\n');
   }).join('\n\n');
 }
-let freeMap = [], freeBarCount = 0;
+let freeMap = [], freeBarCount = 0, freeActive = null;
+const freeRowsEl = ()=>document.getElementById('fChartFreeRows');
+function freeAllRows(){ return Array.from(freeRowsEl().querySelectorAll('.free-row')); }
+function freeStore(){ document.getElementById('fChartFree').value = freeAllRows().map(r=>r.value).join('\n'); }
+function freeMakeRow(val){
+  const r = document.createElement('input');
+  r.type = 'text'; r.className = 'free-row'; r.value = val || '';
+  r.setAttribute('autocapitalize','off'); r.setAttribute('autocorrect','off'); r.setAttribute('autocomplete','off');
+  r.setAttribute('spellcheck','false'); r.setAttribute('enterkeyhint','next'); r.setAttribute('inputmode','text');
+  return r;
+}
+function freeEnsureTail(){
+  const rows = freeAllRows();
+  if(!rows.length || rows[rows.length-1].value.trim()) freeRowsEl().appendChild(freeMakeRow(''));
+}
+function freeSetRows(text){
+  const box = freeRowsEl(); box.innerHTML = '';
+  const lines = text ? text.split('\n') : [];
+  lines.forEach(l=> box.appendChild(freeMakeRow(l)));
+  freeEnsureTail(); freeStore();
+}
 function freeRefresh(sync){
+  freeStore();
   const ta = document.getElementById('fChartFree');
   const r = freeParse(ta.value);
   freeMap = r.map;
   const pv = document.getElementById('chartFreePreview');
-  pv.innerHTML = (r.chart.sections.length ? renderChordChartHtmlPerf(r.chart, 0) : '<div class="hint">Cuando cerrés un compás (con | o con salto de línea) aparece acá.</div>');
+  pv.innerHTML = (r.chart.sections.length ? renderChordChartHtmlPerf(r.chart, 0) : '<div class="hint">Cuando cerrés un compás (con | o pasando a la línea de abajo) aparece acá.</div>');
   const bars = pv.querySelectorAll('.chart-measure-perf');
-  const v = ta.value;
-  const closed = /(\||\n)\s*$/.test(v) || /^\s*\[.*\]\s*$/.test(v.split('\n').filter(l=>l.trim()).pop() || '');
   let pending = false;
-  if(bars.length && !closed && document.activeElement === ta){ bars[bars.length-1].classList.add('free-pending'); pending = true; }
+  if(bars.length && freeActive && document.activeElement === freeActive && freeActive.value.trim() && !/\|\s*$/.test(freeActive.value) && !/^\s*\[.*\]\s*$/.test(freeActive.value)){
+    bars[bars.length-1].classList.add('free-pending'); pending = true;
+  }
   const closedCount = bars.length - (pending ? 1 : 0);
   if(closedCount > freeBarCount && bars[closedCount-1]) bars[closedCount-1].classList.add('free-flash');
   freeBarCount = closedCount;
   const seen = new Set();
-  document.getElementById('chartFreeProblems').innerHTML = r.problems.filter(p=>{ const k=p.li+'|'+p.raw; if(seen.has(k)) return false; seen.add(k); return true; }).map((p,i)=>{
+  document.getElementById('chartFreeProblems').innerHTML = r.problems.filter(p=>{ const k=p.li+'|'+p.raw; if(seen.has(k)) return false; seen.add(k); return true; }).map(p=>{
     const c = suggestChordCandidates(p.norm).concat(suggestChordCandidates(p.raw)).filter((v2,j,a)=>a.indexOf(v2)===j).slice(0,4);
     return `<div class="free-prob" data-li="${p.li}" data-raw="${escapeHtml(p.raw)}">
       <span>¿Qué es</span> <b>${escapeHtml(p.raw)}</b><span>?</span>
@@ -3364,61 +3385,81 @@ function freeRefresh(sync){
     t.dispatchEvent(new Event('input'));
   }
 }
-function freeNormalizeField(){
-  const ta = document.getElementById('fChartFree');
-  const out = ta.value.split('\n').map(l=>{
-    if(/^\s*\[.*\]\s*$/.test(l)) return l;
-    return l.replace(/\S+/g, t=> (t==='|' ? t : freeNormToken(t)));
-  }).join('\n');
-  if(out !== ta.value){ ta.value = out; freeRefresh(true); }
+function freeNormRow(r){
+  if(/^\s*\[.*\]\s*$/.test(r.value)) return;
+  const v = r.value.replace(/\S+/g, t=> (t==='|' ? t : freeNormToken(t)));
+  if(v !== r.value) r.value = v;
 }
-let freeTimer = null;
-document.getElementById('fChartFree').addEventListener('input', e=>{
+let freeTimer = null, freeTailTimer = null;
+const freeBox = freeRowsEl();
+freeBox.addEventListener('focusin', e=>{ if(e.target.classList.contains('free-row')) freeActive = e.target; });
+freeBox.addEventListener('input', e=>{
+  if(!e.target.classList.contains('free-row')) return;
+  freeActive = e.target;
   clearTimeout(freeTimer);
-  const closing = e.inputType === 'insertLineBreak' || e.data === '|' || /[|\n]\s*$/.test(e.target.value);
-  freeTimer = setTimeout(()=>freeRefresh(true), closing ? 0 : 160);
+  freeTimer = setTimeout(()=>freeRefresh(true), /\|\s*$/.test(e.target.value) ? 0 : 160);
+  clearTimeout(freeTailTimer);
+  freeTailTimer = setTimeout(freeEnsureTail, 700);
 });
-document.getElementById('chartFreeWrite').addEventListener('pointerdown', e=>{
-  if(e.target.closest('#chartFreeKeys')) return;
-  const ta = document.getElementById('fChartFree');
-  if(e.target !== ta) { ta.focus(); }
+freeBox.addEventListener('focusout', e=>{
+  if(!e.target.classList.contains('free-row')) return;
+  freeNormRow(e.target);
+  freeRefresh(true);
+  freeEnsureTail();
 });
+freeBox.addEventListener('keydown', e=>{
+  if(!e.target.classList.contains('free-row')) return;
+  const rows = freeAllRows(), i = rows.indexOf(e.target);
+  if(e.key === 'Enter'){
+    e.preventDefault();
+    freeNormRow(e.target);
+    let nxt = rows[i+1];
+    if(!nxt){ nxt = freeMakeRow(''); freeBox.appendChild(nxt); }
+    nxt.focus();
+  } else if(e.key === 'Backspace' && !e.target.value && i > 0 && i === rows.length-1){
+    e.preventDefault(); rows[i-1].focus(); e.target.remove(); freeRefresh(true);
+  }
+});
+function freeGoToLine(li){
+  const r = freeAllRows()[li]; if(!r) return;
+  r.focus(); r.setSelectionRange(r.value.length, r.value.length);
+  r.scrollIntoView({ block:'center', behavior:'smooth' });
+}
 document.getElementById('chartFreeKeys').addEventListener('mousedown', e=>{ e.preventDefault(); });
 document.getElementById('chartFreeKeys').addEventListener('click', e=>{
-  const ta = document.getElementById('fChartFree');
   if(e.target.id === 'btnFreeHelp'){
     openSheetHtml(`<h2>Escribir libre</h2><div style="font-size:14px; line-height:1.7; color:var(--text-dim);">
-      <p>Escribí los acordes con el lápiz o el teclado. Un compás se cierra con una raya <b>|</b> o con un salto de línea, y en ese momento aparece abajo ya armado.</p>
+      <p>Cada renglón es un compás: escribí los acordes con el lápiz (Escribir a mano) o con el teclado. Al pasar al renglón de abajo, o con una raya <b>|</b>, el compás se cierra y aparece armado.</p>
       <p>Cada acorde separado por espacio es un pulso. Dos espacios o un punto <b>.</b> = el acorde sigue. <b>_</b> = compás vacío.</p>
-      <p><b>[A: Verso]</b> abre una sección. Final 1 o 2: <b>Dm(1)</b>.</p></div><div class="sheet-actions"><button class="btn primary" id="sheetCancel" style="flex:1;">Cerrar</button></div>`);
+      <p><b>[A: Verso]</b> en un renglón abre una sección. Final 1 o 2: <b>Dm(1)</b>.</p></div><div class="sheet-actions"><button class="btn primary" id="sheetCancel" style="flex:1;">Cerrar</button></div>`);
     document.getElementById('sheetCancel').addEventListener('click', closeSheet); return;
   }
   const b = e.target.closest('[data-ins]'); if(!b) return;
-  const ins = b.dataset.ins === '\\n' ? '\n' : b.dataset.ins;
-  const st = ta.selectionStart, en = ta.selectionEnd;
-  ta.value = ta.value.slice(0, st) + ins + ta.value.slice(en);
-  ta.setSelectionRange(st + ins.length, st + ins.length);
-  ta.focus();
-  ta.dispatchEvent(new InputEvent('input', { bubbles:true, data: ins.trim() === '|' ? '|' : null, inputType:'insertText' }));
+  const row = (freeActive && freeActive.isConnected) ? freeActive : freeAllRows().slice(-1)[0];
+  if(!row) return;
+  if(b.dataset.ins === '\\n'){
+    const rows = freeAllRows(); let nxt = rows[rows.indexOf(row)+1];
+    if(!nxt){ nxt = freeMakeRow(''); freeBox.appendChild(nxt); }
+    freeNormRow(row); nxt.focus(); return;
+  }
+  const ins = b.dataset.ins;
+  const st = row.selectionStart ?? row.value.length, en = row.selectionEnd ?? row.value.length;
+  row.value = row.value.slice(0, st) + ins + row.value.slice(en);
+  row.focus(); row.setSelectionRange(st + ins.length, st + ins.length);
+  row.dispatchEvent(new Event('input', { bubbles:true }));
 });
-document.getElementById('fChartFree').addEventListener('blur', freeNormalizeField);
-function freeGoToLine(li){
-  const ta = document.getElementById('fChartFree');
-  const lines = ta.value.split('\n');
-  let start = 0; for(let i=0;i<li;i++) start += lines[i].length + 1;
-  ta.focus(); ta.setSelectionRange(start, start + (lines[li]||'').length);
-  ta.scrollTop = Math.max(0, li*56 - 120);
-}
 document.getElementById('chartFreeCheck').addEventListener('mousedown', e=>{ if(e.target.closest('[data-fix]')) e.preventDefault(); });
 document.getElementById('chartFreeCheck').addEventListener('click', e=>{
   const fix = e.target.closest('[data-fix]');
   const prob = e.target.closest('.free-prob');
-  const ta = document.getElementById('fChartFree');
   if(fix && prob){
     const li = Number(prob.dataset.li), raw = prob.dataset.raw, val = fix.dataset.fix;
-    const lines = ta.value.split('\n');
-    lines[li] = lines[li].split(/(\s+)/).map(t=> t===raw ? (val || '') : t).join('').replace(/ {3,}/g,'  ');
-    ta.value = lines.join('\n'); freeRefresh(true); return;
+    const row = freeAllRows()[li];
+    if(row){
+      row.value = row.value.split(/(\s+)/).map(t=> t===raw ? (val || '') : t).join('').replace(/ {3,}/g,'  ');
+      freeRefresh(true);
+    }
+    return;
   }
   if(prob){ freeGoToLine(Number(prob.dataset.li)); return; }
   const bar = e.target.closest('.chart-measure-perf');
@@ -3434,13 +3475,12 @@ function showChartFreeMode(){
   document.getElementById('chartFreeBody').classList.remove('hidden');
   document.getElementById('btnChartModeToggle').textContent = 'Cuadrícula';
   chartEditorMode = 'free';
-  const ta = document.getElementById('fChartFree');
   const ch = parseChartText(document.getElementById('fChartText').value);
-  ta.value = (ch.sections||[]).some(x=>(x.measures||[]).length) ? freeTextFromChart(ch) : '';
+  freeSetRows((ch.sections||[]).some(x=>(x.measures||[]).length) ? freeTextFromChart(ch) : '');
   freeBarCount = 0;
   freeRefresh(false);
-  ta.focus();
-  setTimeout(()=>ta.focus(), 60);
+  const rows = freeAllRows(); const last = rows[rows.length-1];
+  if(last){ last.focus(); }
 }
 document.getElementById('btnChartFree').addEventListener('click', showChartFreeMode);
 function openChartEditorScreen(){
