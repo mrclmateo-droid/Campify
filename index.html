@@ -10514,6 +10514,12 @@ function addTemplate(sym, strokes){
 /* ---- análisis de una línea de tinta ---- */
 const bbox = s=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; s.p.forEach(q=>{ x0=Math.min(x0,q[0]); y0=Math.min(y0,q[1]); x1=Math.max(x1,q[0]); y1=Math.max(y1,q[1]); }); return { x0, y0, x1, y1, w:x1-x0, h:y1-y0 }; };
 const median = a=>{ const b = a.slice().sort((x,y)=>x-y); return b.length ? b[Math.floor(b.length/2)] : 0; };
+const CIF_Q = /^(?:maj|M|min|m|dim|aug|sus[24]?|add|°|ø|∆|\+|-)?(?:5|69|6|7|9|11|13)?(?:sus[24]?|add(?:2|4|9|11|13)|[#b](?:5|9|11|13)|\+5)*$/;
+function cifChordOk(t){
+  if(!t || !freeTokenOk(t)) return false;
+  const m = t.match(/^([A-G])([#b]?)([^\/]*)(\/([A-G])([#b]?))?$/);
+  return !!m && CIF_Q.test(m[3]);
+}
 function glyphsToChord(glyphs){
   const syms = glyphs.map(g=>g.sym);
   if(!syms.length) return '';
@@ -10530,9 +10536,12 @@ function glyphsToChord(glyphs){
 function analyze(row){
   const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s) }));
   const bars = [], dots = [], marks = [];
+  const cand = strokes.filter(s=> s.bb.h >= RH*0.6 && s.bb.w < s.bb.h*0.35);
+  const others = strokes.filter(s=> !cand.includes(s));
   strokes.forEach(s=>{
-    if(s.bb.h >= RH*0.6 && s.bb.w < s.bb.h*0.35) bars.push(s);
-    else marks.push(s);
+    // una raya vertical es raya de compás sólo si no hay otro trazo (letra) cruzándola en horizontal: la barra de la D, la F o el # no cuentan
+    const isBar = cand.includes(s) && !others.some(o=> o.bb.x1 >= s.bb.x0 - 4 && o.bb.x0 <= s.bb.x1 + 4);
+    if(isBar) bars.push(s); else marks.push(s);
   });
   const hs = marks.filter(s=>s.bb.h > 18).map(s=>s.bb.h);
   const Href = Math.max(30, median(hs) || 55);
@@ -10541,7 +10550,7 @@ function analyze(row){
   const glyphs = [];
   glyphStrokes.forEach(s=>{
     const g = glyphs[glyphs.length-1];
-    if(g && s.bb.x0 <= g.x1 - 2){ g.st.push(s); g.x1 = Math.max(g.x1, s.bb.x1); g.y0 = Math.min(g.y0, s.bb.y0); g.y1 = Math.max(g.y1, s.bb.y1); }
+    if(g && (Math.min(s.bb.x1, g.x1) - Math.max(s.bb.x0, g.x0)) >= Math.max(0, 0.5 * Math.min(s.bb.w, g.x1 - g.x0) - 0.01)){ g.st.push(s); g.x1 = Math.max(g.x1, s.bb.x1); g.y0 = Math.min(g.y0, s.bb.y0); g.y1 = Math.max(g.y1, s.bb.y1); }
     else glyphs.push({ st:[s], x0:s.bb.x0, x1:s.bb.x1, y0:s.bb.y0, y1:s.bb.y1 });
   });
   const Hmax = Math.max(40, ...glyphs.map(g=>g.y1-g.y0));
@@ -10549,14 +10558,24 @@ function analyze(row){
   // ---- decodificación por ACORDE: se prueban las lecturas más probables de cada letra y se elige la que forma un acorde válido
   const decodeSeg = (i, j)=>{
     const gl = glyphs.slice(i, j+1), n = gl.length;
-    const K = n <= 5 ? 4 : 3;
-    const lists = gl.map(g=> (g.list && g.list.length ? g.list : [{ sym:g.sym, d:3 }]).slice(0, K));
+    const K = n <= 5 ? 5 : 4;
+    const lists = gl.map(g=>{
+      const L = (g.list && g.list.length ? g.list : [{ sym:g.sym, d:3 }]).slice(0, K).map(o=>Object.assign({}, o));
+      const one = L.find(o=>o.sym==='1');
+      if(one){ if(!L.some(o=>o.sym==='j')) L.push({ sym:'j', d:one.d+0.3 }); if(!L.some(o=>o.sym==='7')) L.push({ sym:'7', d:one.d+0.4 }); }   // el 1 suelto casi siempre es la j o un 7 sin rayita
+      return L;
+    });
     let best = null;
     const rec = (k, acc, cost, syms)=>{
       if(best && cost >= best.cost) return;
       if(k === n){
         const txt = glyphsToChord(syms.map(x=>({ sym:x })));
-        if(txt && !txt.includes('?') && freeTokenOk(txt) && (!best || cost < best.cost)) best = { cost, txt, syms: syms.slice() };
+        if(txt && !txt.includes('?') && cifChordOk(txt)){
+          const q = (txt.match(/^[A-G][#b]?([^\/]*)/)||[])[1] || '';
+          const common = ['', 'm', '7', 'maj7', 'm7', 'sus4', 'sus2', 'dim', 'aug', '6', '9', 'add9', 'm6', '5', 'dim7', 'm9', 'maj9', '7sus4', 'm7b5'];
+          const c2 = cost + (common.includes(q) ? 0 : 1.2) * n * 0.4;
+          if(!best || c2 < best.cost) best = { cost:c2, txt, syms: syms.slice() };
+        }
         return;
       }
       lists[k].forEach(o=>{
@@ -10599,7 +10618,7 @@ function analyze(row){
     const fx = row.fx && row.fx[c.key];
     c.auto = c.dec ? c.dec.txt : '?';
     c.text = fx != null ? fx : c.auto;
-    c.ok = c.text && !c.text.includes('?') && freeTokenOk(c.text);
+    c.ok = c.text && !c.text.includes('?') && cifChordOk(c.text);
     c.fixed = fx != null;
   });
   const bxs = bars.map(s=>(s.bb.x0+s.bb.x1)/2).sort((a,b)=>a-b);
