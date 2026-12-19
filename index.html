@@ -875,6 +875,27 @@ body.stage-mode .present-play{display:none !important;}
 .free-prob b{font-family:var(--font-mono); font-size:16px;}
 .free-prob .lnk{font-size:12px; color:var(--text-dim); flex:1 1 100%;}
 #chartFreePreview .chart-measure-perf{cursor:pointer;}
+
+#cifScreen, #cifTrain{position:fixed; inset:0; z-index:145; background:var(--bg); display:flex; flex-direction:column;}
+#cifScreen.hidden, #cifTrain.hidden{display:none;}
+#cifTrain{z-index:146;}
+#cifPageWrap{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; background:#f7f5ef; color:#14161a;}
+#cifPage{max-width:1000px; margin:0 auto; padding:6px 0 40vh;}
+.cif-row{position:relative; width:100%; aspect-ratio:1000/180; border-bottom:1px solid #d9d5c8; color:#14161a;}
+.cif-row::after{content:""; position:absolute; left:0; right:0; top:72%; border-top:1px dashed #e4e0d3; pointer-events:none;}
+.cif-svg{position:absolute; inset:0; width:100%; height:100%; touch-action:pan-y pinch-zoom; cursor:crosshair; z-index:1;}
+#cifPage.finger .cif-svg{touch-action:none;}
+.cif-labs{position:absolute; inset:0; pointer-events:none; z-index:2;}
+.cif-lab{position:absolute; pointer-events:auto; font:700 17px/1 var(--font-mono); padding:4px 7px; border-radius:7px; border:1px solid #1f7a3a; background:#e9f7ee; color:#1f7a3a;}
+.cif-lab.bad{border-color:#c2500a; background:#fff1e6; color:#c2500a;}
+.cif-lab.open{opacity:.55; border-style:dashed;}
+.cif-row-x{position:absolute; right:6px; top:4px; z-index:3; font-size:13px; color:#aaa; padding:4px 8px;}
+.cif-sec{display:flex; align-items:center; gap:10px; padding:10px 14px; background:#ebe7da; border-bottom:1px solid #d9d5c8; font-size:16px; color:#14161a;}
+.cif-badge{background:#14161a; color:#fff; border-radius:6px; padding:2px 8px; font-weight:800;}
+.cif-ts{color:#777; font-size:13px;} .cif-sec-x{margin-left:auto; color:#aaa; padding:4px 8px;}
+#cifHelp{padding:8px 14px calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--bg-elev); font-size:12px;}
+#cifTrainHint{padding:8px 14px; background:color-mix(in srgb, var(--accent) 14%, transparent); cursor:pointer;}
+#cifTrainSvg{flex:none; width:min(92vw,520px); aspect-ratio:4/3; margin:0 auto; background:#f7f5ef; color:#14161a; border-radius:12px; touch-action:none; cursor:crosshair;}
 </style>
 </head>
 <body data-theme="dark">
@@ -1470,6 +1491,7 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small play-set-btn" id="btnChartPlaySet" title="Ajustes de sonido">🎚</button>
       <button class="btn small" id="btnChartUndo" title="Deshacer" disabled>↶</button>
       <button class="btn small" id="btnChartRedo" title="Rehacer" disabled>↷</button>
+      <button class="btn small" id="btnChartCif" title="Escribir los acordes a mano con el lápiz y que la app los reconozca">✍️ Cifrados</button>
       <button class="btn small" id="btnChartFree" title="Escribir libre con el lápiz: una línea por compás">✍️ Libre</button>
       <button class="btn small" id="btnChartModeToggle" title="Escribir como texto">Texto</button>
       <button class="btn small" id="btnGenerateChart" title="Generar desde la letra">Desde la letra</button>
@@ -1563,6 +1585,46 @@ body.stage-mode .present-play{display:none !important;}
     </div>
   </div>
   <div id="chordCandidatesPopup" class="hidden"></div>
+</div>
+
+<!-- ============ CIFRADOS: acordes escritos a mano ============ -->
+<div id="cifScreen" class="hidden">
+  <div class="chart-editor-bar">
+    <button class="btn icon ghost" id="btnCloseCif" title="Volver"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div style="flex:1; min-width:0;">
+      <div style="font-size:15px; font-weight:650;">Cifrados</div>
+      <div style="font-size:12px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><span id="cifSong"></span> · <span id="cifInfo"></span></div>
+    </div>
+    <div style="display:flex; gap:8px; overflow-x:auto; flex:none;">
+      <button class="btn small" id="btnCifUndo" disabled>↶</button>
+      <button class="btn small" id="btnCifRedo" disabled>↷</button>
+      <button class="btn small" id="btnCifErase" title="Borrador">🧽</button>
+      <button class="btn small" id="btnCifFinger" title="Escribir también con el dedo">Dedo</button>
+      <button class="btn small" id="btnCifLine">＋ Línea</button>
+      <button class="btn small" id="btnCifSec">＋ Sección</button>
+      <button class="btn small" id="btnCifTrain">Mi letra</button>
+      <button class="btn small" id="btnCifKeys" title="Escribir con teclado y menú de acordes">⌨️ Teclado</button>
+      <button class="btn small" id="btnCifPlay">▶</button>
+      <button class="btn small primary" id="btnCifApply">Pasar a la tabla</button>
+    </div>
+  </div>
+  <div id="cifTrainHint" class="hint hidden">Para que reconozca tu letra, tocá acá y escribí cada símbolo un par de veces (3 minutos). También aprende cada vez que corregís un acorde.</div>
+  <div id="cifPageWrap"><div id="cifPage"></div></div>
+  <div class="hint" id="cifHelp">Escribí un renglón por línea. Una <b>raya alta</b> (de arriba a abajo del renglón) cierra el compás. Los acordes separados por espacio van repartidos en los pulsos según dónde los escribas.</div>
+</div>
+<div id="cifTrain" class="hidden">
+  <div class="chart-editor-bar">
+    <button class="btn icon ghost" id="btnCifTrainExit" title="Salir"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div style="flex:1;"><div style="font-size:15px; font-weight:650;">Enseñale tu letra</div><div style="font-size:12px; color:var(--text-dim);" id="cifTrainProg"></div></div>
+    <button class="btn small ghost" id="btnCifTrainReset">Borrar mi letra</button>
+  </div>
+  <div style="text-align:center; padding:12px;"><div class="hint">Escribí este símbolo, como lo escribís siempre:</div><div id="cifTrainSym" style="font-size:90px; font-weight:800; color:var(--accent); line-height:1.1;"></div></div>
+  <svg id="cifTrainSvg" viewBox="0 0 400 300"></svg>
+  <div style="display:flex; gap:10px; padding:12px 16px;">
+    <button class="btn" id="btnCifTrainClear" style="flex:1;">Borrar</button>
+    <button class="btn ghost" id="btnCifTrainSkip" style="flex:1;">Saltar</button>
+    <button class="btn primary" id="btnCifTrainOk" style="flex:2;">Listo ✓</button>
+  </div>
 </div>
 
 <!-- ============ TRANSCRIBE FROM AUDIO ============ -->
@@ -5647,7 +5709,7 @@ document.getElementById('btnEdCancel').addEventListener('click', ()=>{
 document.getElementById('btnEdDuplicate').addEventListener('click', ()=>{
   if(!ui.editingSongId) return;
   const s = state.songs.find(x=>x.id===ui.editingSongId);
-  const copy = Object.assign({}, s, {id:uid(), title: s.title + ' (copia)', updatedAt: todayISO(), chordChart: JSON.parse(JSON.stringify(s.chordChart||{sections:[]})), tabs: JSON.parse(JSON.stringify(s.tabs||[]))});
+  const copy = Object.assign({}, s, {id:uid(), title: s.title + ' (copia)', updatedAt: todayISO(), chordChart: JSON.parse(JSON.stringify(s.chordChart||{sections:[]})), tabs: JSON.parse(JSON.stringify(s.tabs||[])), cif: s.cif ? JSON.parse(JSON.stringify(s.cif)) : undefined});
   state.songs.push(copy);
   saveState();
   loadSongIntoEditor(copy.id);
@@ -10090,6 +10152,11 @@ function unlockSilent(){
 
 /* ---- Contexto: de dónde sale la tabla ---- */
 function source(){
+  const cs = document.getElementById('cifScreen');
+  if(cs && !cs.classList.contains('hidden') && window.__cifChart){
+    const bpm0 = parseInt(document.getElementById('fBpm').value, 10) || 0;
+    return { chart: window.__cifChart(), semis: 0, bpm: bpm0, id: ui.editingSongId || 'nuevo', sel: '#nada', where:'cif' };
+  }
   const ed = document.getElementById('chartEditorScreen');
   if(ed && !ed.classList.contains('hidden')){
     updateChartPreview();
@@ -10304,6 +10371,444 @@ document.getElementById('btnPlayChipStop').addEventListener('click', stop);
 document.getElementById('btnPlayChipSet').addEventListener('click', openSettings);
 document.getElementById('btnExitPresent').addEventListener('click', stop);
 document.getElementById('btnCloseChartEditor').addEventListener('click', stop);
+})();
+
+
+/* ============ CIFRADOS: escribir acordes a mano, reconocidos en el momento ============
+   Lienzo de tinta propio (como la tab de bajo), reconocedor de trazos que
+   aprende TU letra (sin internet, sin costo): $P de Vatavu et al. con plantillas
+   guardadas en el aparato. Una raya alta cierra el compás. */
+(function(){
+const W = 1000, RH = 180;
+const SYMS = ['A','B','C','D','E','F','G','#','b','m','7','9','6','5','4','2','1','3','/','∆','°','ø','+','-','s','u'];
+const TPL_KEY = 'cro.cif.tpl.v1';
+let TPL = {};
+try{ TPL = JSON.parse(localStorage.getItem(TPL_KEY) || '{}') || {}; }catch(e){ TPL = {}; }
+const saveTpl = ()=>{ try{ localStorage.setItem(TPL_KEY, JSON.stringify(TPL)); }catch(e){} };
+
+/* ---- $P point-cloud recognizer ---- */
+const NPTS = 32;
+function cloudOf(strokes){
+  const pts = [];
+  strokes.forEach((s,id)=> s.forEach(p=> pts.push({ x:p[0], y:p[1], id })));
+  if(!pts.length) return null;
+  let len = 0;
+  for(let i=1;i<pts.length;i++) if(pts[i].id === pts[i-1].id) len += Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y);
+  let out;
+  if(len < 1e-6){ out = []; for(let i=0;i<NPTS;i++) out.push({ x:pts[0].x, y:pts[0].y, id:0 }); }
+  else {
+    const I = len / (NPTS-1); let D = 0; out = [ pts[0] ];
+    const src = pts.slice();
+    for(let i=1;i<src.length;i++){
+      if(src[i].id === src[i-1].id){
+        const d = Math.hypot(src[i].x-src[i-1].x, src[i].y-src[i-1].y);
+        if(d > 0 && D + d >= I){
+          const t = (I - D) / d;
+          const q = { x: src[i-1].x + t*(src[i].x-src[i-1].x), y: src[i-1].y + t*(src[i].y-src[i-1].y), id: src[i].id };
+          out.push(q); src.splice(i, 0, q); D = 0;
+        } else D += d;
+      }
+    }
+    while(out.length < NPTS) out.push({ x:src[src.length-1].x, y:src[src.length-1].y, id:src[src.length-1].id });
+    out = out.slice(0, NPTS);
+  }
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  out.forEach(p=>{ x0=Math.min(x0,p.x); y0=Math.min(y0,p.y); x1=Math.max(x1,p.x); y1=Math.max(y1,p.y); });
+  const size = Math.max(x1-x0, y1-y0) || 1;
+  out.forEach(p=>{ p.x=(p.x-x0)/size; p.y=(p.y-y0)/size; });
+  const cx = out.reduce((a,p)=>a+p.x,0)/NPTS, cy = out.reduce((a,p)=>a+p.y,0)/NPTS;
+  return out.map(p=>[ +(p.x-cx).toFixed(4), +(p.y-cy).toFixed(4) ]);
+}
+function cloudDist(a, b, start){
+  const n = a.length, matched = new Array(n).fill(false);
+  let sum = 0, i = start;
+  do{
+    let idx = -1, min = 1e9;
+    for(let j=0;j<n;j++) if(!matched[j]){
+      const d = Math.hypot(a[i][0]-b[j][0], a[i][1]-b[j][1]);
+      if(d < min){ min = d; idx = j; }
+    }
+    matched[idx] = true;
+    sum += (1 - ((i - start + n) % n) / n) * min;
+    i = (i + 1) % n;
+  } while(i !== start);
+  return sum;
+}
+function cloudMatch(a, b){
+  const n = a.length, step = Math.floor(Math.pow(n, 0.5));
+  let m = 1e9;
+  for(let i=0;i<n;i+=step) m = Math.min(m, cloudDist(a,b,i), cloudDist(b,a,i));
+  return m;
+}
+function recognizeGlyph(strokes){
+  const c = cloudOf(strokes); if(!c) return { sym:'?', alts:[], d:9 };
+  const res = [];
+  Object.keys(TPL).forEach(sym=>{
+    let best = 1e9;
+    TPL[sym].forEach(t=>{ best = Math.min(best, cloudMatch(c, t)); });
+    res.push({ sym, d: best });
+  });
+  res.sort((a,b)=>a.d-b.d);
+  if(!res.length) return { sym:'?', alts:[], d:9 };
+  return { sym: res[0].d <= 2.2 ? res[0].sym : '?', alts: res.slice(0,3).map(r=>r.sym), d: res[0].d };
+}
+function addTemplate(sym, strokes){
+  const c = cloudOf(strokes); if(!c) return;
+  (TPL[sym] = TPL[sym] || []).push(c);
+  if(TPL[sym].length > 8) TPL[sym].shift();
+  saveTpl();
+}
+
+/* ---- análisis de una línea de tinta ---- */
+const bbox = s=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; s.p.forEach(q=>{ x0=Math.min(x0,q[0]); y0=Math.min(y0,q[1]); x1=Math.max(x1,q[0]); y1=Math.max(y1,q[1]); }); return { x0, y0, x1, y1, w:x1-x0, h:y1-y0 }; };
+const median = a=>{ const b = a.slice().sort((x,y)=>x-y); return b.length ? b[Math.floor(b.length/2)] : 0; };
+function glyphsToChord(glyphs){
+  const syms = glyphs.map(g=>g.sym);
+  if(!syms.length) return '';
+  let out = '';
+  syms.forEach((s,i)=>{
+    const prev = syms[i-1];
+    if(i === 0){ out += (s === 'b') ? 'B' : s; return; }
+    if(s === 'B' && prev !== '/') s = 'b';
+    if(prev === '/' && s === 'b') s = 'B';
+    out += s;
+  });
+  return freeNormToken(out);
+}
+function analyze(row){
+  const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s) }));
+  const bars = [], dots = [], marks = [];
+  strokes.forEach(s=>{
+    if(s.bb.h >= RH*0.6 && s.bb.w < s.bb.h*0.35) bars.push(s);
+    else marks.push(s);
+  });
+  const hs = marks.filter(s=>s.bb.h > 18).map(s=>s.bb.h);
+  const Href = Math.max(30, median(hs) || 55);
+  const glyphStrokes = marks.filter(s=> !(s.bb.w < Href*0.22 && s.bb.h < Href*0.22 && s.p.length < 6)); // sin puntos sueltos
+  glyphStrokes.sort((a,b)=>a.bb.x0 - b.bb.x0);
+  const glyphs = [];
+  glyphStrokes.forEach(s=>{
+    const g = glyphs[glyphs.length-1];
+    if(g && s.bb.x0 <= g.x1 + Href*0.12){ g.st.push(s); g.x1 = Math.max(g.x1, s.bb.x1); g.y0 = Math.min(g.y0, s.bb.y0); g.y1 = Math.max(g.y1, s.bb.y1); }
+    else glyphs.push({ st:[s], x0:s.bb.x0, x1:s.bb.x1, y0:s.bb.y0, y1:s.bb.y1 });
+  });
+  glyphs.forEach(g=>{ const r = recognizeGlyph(g.st.map(s=>s.p)); g.sym = r.sym; g.alts = r.alts; });
+  const chords = [];
+  glyphs.forEach(g=>{
+    const c = chords[chords.length-1];
+    if(c && g.x0 - c.x1 <= Href*0.75){ c.gl.push(g); c.x1 = Math.max(c.x1, g.x1); c.y0 = Math.min(c.y0, g.y0); c.y1 = Math.max(c.y1, g.y1); }
+    else chords.push({ gl:[g], x0:g.x0, x1:g.x1, y0:g.y0, y1:g.y1 });
+  });
+  chords.forEach(c=>{
+    c.key = c.gl.map(g=>g.st.map(s=>s.i).join('.')).join('_');
+    const fx = row.fx && row.fx[c.key];
+    c.auto = glyphsToChord(c.gl);
+    c.text = fx != null ? fx : c.auto;
+    c.ok = c.text && !c.text.includes('?') && freeTokenOk(c.text);
+    c.fixed = fx != null;
+  });
+  const bxs = bars.map(s=>(s.bb.x0+s.bb.x1)/2).sort((a,b)=>a-b);
+  const dotXs = marks.filter(s=>!glyphStrokes.includes(s)).map(s=>(s.bb.x0+s.bb.x1)/2);
+  const intervals = []; let start = 0;
+  bxs.forEach(x=>{ if(x - start < 40){ start = x; return; } intervals.push({ x0:start, x1:x }); start = x; });
+  const open = { x0:start, x1:W };
+  return { chords, intervals, open, bxs, dotXs, Href, barIdx: bars.map(s=>s.i) };
+}
+function barText(chordsIn, iv, beats){
+  if(!chordsIn.length) return '';
+  const slots = new Array(beats).fill(null), pos = [];
+  chordsIn.forEach(c=>{
+    let sl = Math.max(0, Math.min(beats-1, Math.floor(((c.x0 - iv.x0) / Math.max(1, iv.x1 - iv.x0)) * beats)));
+    while(slots[sl] != null && sl < beats-1) sl++;
+    slots[sl] = c.text; pos.push(sl);
+  });
+  const n = chordsIn.length;
+  // ¿coincide con el reparto parejo? entonces texto simple
+  const even = []; { let acc = 0; const base = Math.floor(beats/n), extra = beats % n; for(let i=0;i<n;i++){ even.push(acc); acc += base + (i < extra ? 1 : 0); } }
+  const sorted = chordsIn.map((c,i)=>({ t:c.text, p:pos[i] })).sort((a,b)=>a.p-b.p);
+  if(sorted.every((s,i)=>s.p === even[i])) return sorted.map(s=>s.t).join(' ');
+  const toks = []; let last = sorted[sorted.length-1].p;
+  for(let i=0;i<=last;i++) toks.push(slots[i] != null ? slots[i] : '.');
+  if(toks.length < beats) toks.push('.');
+  return toks.join(' ');
+}
+function buildChart(cif){
+  const sections = []; let cur = null;
+  (cif.rows || []).forEach(r=>{
+    if(r.k === 'sec'){ cur = Object.assign({ measures:[] }, { label:r.label||'A', name:r.name||'', repeat:0, timeSig:r.ts||'' }); sections.push(cur); return; }
+    if(!cur){ cur = { label:'A', name:'', repeat:0, timeSig:'', measures:[] }; sections.push(cur); }
+    const beats = timeSigSlots(cur.timeSig || '4/4').quarterSlots;
+    const a = analyze(r);
+    a.intervals.forEach(iv=>{
+      const inB = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && c.text; });
+      if(!inB.length) return;
+      cur.measures.push({ text: barText(inB, iv, beats), ending:null });
+    });
+  });
+  return { sections: sections.filter(s=>s.measures.length) };
+}
+window.__cifChart = ()=> buildChart(CIF);
+
+/* ---- estado ---- */
+let CIF = { rows:[] }, SONG = null, STACK = [], SI = -1, TOOL = 'pen', FINGER = false, DRAW = null;
+const $ = id => document.getElementById(id);
+function cifSave(){ if(SONG){ SONG.cif = CIF; saveState(); } }
+function snap(){
+  const s = JSON.stringify(CIF.rows);
+  if(STACK[SI] === s) return;
+  STACK = STACK.slice(0, SI+1); STACK.push(s); if(STACK.length > 60) STACK.shift(); SI = STACK.length-1; undoBtns();
+}
+function undoBtns(){ $('btnCifUndo').disabled = SI <= 0; $('btnCifRedo').disabled = SI >= STACK.length-1; }
+function ensureRows(){
+  if(!CIF.rows.length) for(let i=0;i<4;i++) CIF.rows.push({ k:'row', s:[] });
+  const last = CIF.rows[CIF.rows.length-1];
+  if(last.k !== 'row' || last.s.length) CIF.rows.push({ k:'row', s:[] });
+}
+const pathOf = s=>{
+  if(s.p.length === 1) return `<circle cx="${s.p[0][0]}" cy="${s.p[0][1]}" r="3" fill="currentColor"/>`;
+  return `<path d="M${s.p.map(q=>q[0]+' '+q[1]).join(' L')}" fill="none" stroke="currentColor" stroke-width="${s.w||3.4}" stroke-linecap="round" stroke-linejoin="round"/>`;
+};
+function labelsHtml(row){
+  const a = analyze(row);
+  const lastClosed = a.intervals.length ? a.intervals[a.intervals.length-1].x1 : 0;
+  return a.chords.map(c=>{
+    const open = (c.x0+c.x1)/2 >= a.open.x0 && a.bxs.length >= 0 && (c.x0+c.x1)/2 > lastClosed;
+    const top = Math.max(0, c.y0 - 34) / RH * 100;
+    return `<button type="button" class="cif-lab${c.ok?'':' bad'}${open?' open':''}" data-key="${c.key}" style="left:${c.x0/10}%; top:${top}%;">${escapeHtml(c.text || '?')}</button>`;
+  }).join('');
+}
+function rowHtml(r, i){
+  if(r.k === 'sec'){
+    return `<div class="cif-sec" data-i="${i}"><span class="cif-badge">${escapeHtml(r.label||'A')}</span><b>${escapeHtml(r.name||'')}</b>${r.ts?`<span class="cif-ts">${escapeHtml(r.ts)}</span>`:''}<span class="cif-sec-x" data-del="${i}">✕</span></div>`;
+  }
+  return `<div class="cif-row" data-i="${i}">
+    <svg class="cif-svg" viewBox="0 0 ${W} ${RH}" preserveAspectRatio="none">${r.s.map(pathOf).join('')}</svg>
+    <div class="cif-labs">${labelsHtml(r)}</div>
+    <span class="cif-row-x" data-delrow="${i}">✕</span></div>`;
+}
+function renderAll(){
+  ensureRows();
+  $('cifPage').innerHTML = CIF.rows.map(rowHtml).join('');
+  updateInfo();
+}
+function renderRowAt(i){
+  const el = $('cifPage').querySelector(`.cif-row[data-i="${i}"]`); if(!el) return;
+  el.querySelector('.cif-svg').innerHTML = CIF.rows[i].s.map(pathOf).join('');
+  el.querySelector('.cif-labs').innerHTML = labelsHtml(CIF.rows[i]);
+}
+function updateInfo(){
+  const ch = buildChart(CIF);
+  const n = ch.sections.reduce((a,s)=>a+s.measures.length, 0);
+  const t = Object.keys(TPL).length;
+  $('cifInfo').textContent = n + ' compás' + (n===1?'':'es') + ' · letra: ' + t + '/' + SYMS.length;
+  $('cifTrainHint').classList.toggle('hidden', t >= 10);
+}
+
+/* ---- dibujo ---- */
+function toU(svg, e){
+  const r = svg.getBoundingClientRect();
+  return [ +((e.clientX - r.left) / r.width * W).toFixed(1), +((e.clientY - r.top) / r.height * RH).toFixed(1) ];
+}
+const accepts = e => e.pointerType === 'pen' || e.pointerType === 'mouse' || (FINGER && e.pointerType === 'touch');
+function eraseAt(row, pt){
+  let hit = false;
+  const segD = (a,c)=>{ const dx=c[0]-a[0], dy=c[1]-a[1], l2=dx*dx+dy*dy; let t = l2 ? ((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/l2 : 0; t = Math.max(0,Math.min(1,t)); return Math.hypot(a[0]+t*dx-pt[0], a[1]+t*dy-pt[1]); };
+  row.s = row.s.filter(s=>{ const d = s.p.length === 1 ? segD(s.p[0],s.p[0]) < 14 : s.p.some((q,i)=> i && segD(s.p[i-1], q) < 14); if(d) hit = true; return !d; });
+  if(hit) row.fx = {};
+  return hit;
+}
+const page = $('cifPage');
+page.addEventListener('pointerdown', e=>{
+  const svg = e.target.closest('.cif-svg'); if(!svg || !accepts(e)) return;
+  const i = +svg.parentElement.dataset.i, row = CIF.rows[i];
+  e.preventDefault(); try{ svg.setPointerCapture(e.pointerId); }catch(_){}
+  const erasing = TOOL === 'erase' || e.button === 5 || (e.buttons & 32);
+  if(erasing){ DRAW = { i, svg, erase:true, changed: eraseAt(row, toU(svg,e)) }; if(DRAW.changed) renderRowAt(i); return; }
+  const w = e.pointerType === 'pen' && e.pressure ? +(3 + e.pressure*1.6).toFixed(1) : 3.6;
+  DRAW = { i, svg, s:{ w, p:[toU(svg,e)] } };
+  row.s.push(DRAW.s);
+});
+page.addEventListener('pointermove', e=>{
+  const d = DRAW; if(!d) return; e.preventDefault();
+  let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  if(!evs.length) evs = [e];
+  const row = CIF.rows[d.i];
+  if(d.erase){ evs.forEach(ev=>{ if(eraseAt(row, toU(d.svg,ev))) d.changed = true; }); if(d.changed) renderRowAt(d.i); return; }
+  evs.forEach(ev=>{ const p = toU(d.svg,ev), q = d.s.p[d.s.p.length-1]; if(Math.hypot(p[0]-q[0], p[1]-q[1]) >= 1.5) d.s.p.push(p); });
+  d.svg.innerHTML = row.s.map(pathOf).join('');
+});
+const endDraw = e=>{
+  const d = DRAW; if(!d) return; DRAW = null;
+  const wasLast = d.i === CIF.rows.length-1;
+  if(d.erase && !d.changed) return;
+  if(wasLast && !d.erase) ensureRows();
+  snap(); cifSave();
+  if(wasLast && !d.erase) renderAll(); else renderRowAt(d.i);
+  updateInfo();
+};
+page.addEventListener('pointerup', endDraw); page.addEventListener('pointercancel', endDraw);
+page.addEventListener('touchstart', e=>{
+  const t = e.touches[0];
+  if(t && e.target.closest('.cif-svg') && (t.touchType === 'stylus' || FINGER)) e.preventDefault();
+}, { passive:false });
+
+/* ---- tocar un acorde para corregirlo ---- */
+page.addEventListener('click', e=>{
+  const del = e.target.closest('[data-delrow]');
+  if(del){ const i = +del.dataset.delrow; CIF.rows.splice(i,1); snap(); cifSave(); renderAll(); return; }
+  const ds = e.target.closest('[data-del]');
+  if(ds){ CIF.rows.splice(+ds.dataset.del,1); snap(); cifSave(); renderAll(); return; }
+  const sec = e.target.closest('.cif-sec');
+  if(sec){ openSecSheet(+sec.dataset.i); return; }
+  const lab = e.target.closest('.cif-lab');
+  if(lab){ openFixSheet(+lab.closest('.cif-row').dataset.i, lab.dataset.key); }
+});
+function symbolsOf(text){
+  const alts = [];
+  const tok = (t)=> (t.match(/maj7|maj|dim7|dim|aug|sus|add|m7b5|[A-G]|[#b]|m|[0-9]|\/|∆|°|ø|\+|-|./g) || []);
+  const map = (parts, mj, dm)=>{
+    const o = [];
+    parts.forEach(p=>{
+      if(p === 'maj7' || p === 'maj') o.push(mj === 'sep' ? '∆' : '∆'), p === 'maj7' && mj === 'two' && o.push('7');
+      else if(p === 'dim' || p === 'dim7'){ o.push('°'); if(p === 'dim7') o.push('7'); }
+      else if(p === 'aug') o.push('+');
+      else if(p === 'sus') o.push('s','u','s');
+      else if(p === 'm7b5'){ o.push('ø'); }
+      else o.push(p);
+    });
+    return o;
+  };
+  const t = tok(text);
+  alts.push(map(t, 'one'));
+  const two = map(t, 'two'); if(two.join('') !== alts[0].join('')) alts.push(two);
+  return alts;
+}
+function openFixSheet(ri, key){
+  const row = CIF.rows[ri]; const a = analyze(row);
+  const c = a.chords.find(x=>x.key === key); if(!c) return;
+  const sugg = suggestChordCandidates(c.text).slice(0,4);
+  const chips = ['A','B','C','D','E','F','G','#','b','m','7','maj7','sus4','dim','/','9','6','add9'];
+  openSheetHtml(`<h2>¿Qué acorde es?</h2>
+    <div class="field"><input type="text" id="cifFixIn" value="${escapeHtml(c.text==='?'?'':c.text)}" autocapitalize="off" autocorrect="off" spellcheck="false" style="font-size:26px;"></div>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">${chips.map(x=>`<button type="button" class="btn small" data-add="${x}">${x}</button>`).join('')}</div>
+    ${sugg.length?`<div class="hint">¿Quisiste decir?</div><div style="display:flex; gap:6px; margin-bottom:8px;">${sugg.map(x=>`<button type="button" class="btn small" data-set="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`:''}
+    <div class="sheet-actions">
+      <button class="btn danger" id="cifFixDel">Borrar</button>
+      <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
+      <button class="btn primary" id="cifFixOk" style="flex:1;">Listo</button></div>`);
+  const inp = $('cifFixIn');
+  document.querySelectorAll('#sheetBody [data-add]').forEach(b=> b.addEventListener('click', ()=>{ inp.value += b.dataset.add; inp.focus(); }));
+  document.querySelectorAll('#sheetBody [data-set]').forEach(b=> b.addEventListener('click', ()=>{ inp.value = b.dataset.set; }));
+  $('sheetCancel').addEventListener('click', closeSheet);
+  $('cifFixDel').addEventListener('click', ()=>{
+    const idx = new Set(); c.gl.forEach(g=>g.st.forEach(s=>idx.add(s.i)));
+    row.s = row.s.filter((s,i)=>!idx.has(i)); row.fx = {};
+    closeSheet(); snap(); cifSave(); renderAll();
+  });
+  $('cifFixOk').addEventListener('click', ()=>{
+    let txt = freeNormToken(inp.value.trim());
+    // aprender: si la cantidad de símbolos coincide con la de grafemas escritos
+    symbolsOf(txt).some(syms=>{
+      if(syms.length !== c.gl.length) return false;
+      c.gl.forEach((g,k)=> addTemplate(syms[k], g.st.map(s=>s.p)));
+      return true;
+    });
+    row.fx = row.fx || {};
+    // tras aprender, la tinta ya se reconoce sola: se guarda igual la corrección
+    row.fx[key] = txt;
+    closeSheet(); snap(); cifSave(); renderAll();
+  });
+  setTimeout(()=>inp.focus(), 80);
+}
+function openSecSheet(i){
+  const r = i != null ? CIF.rows[i] : { label:'', name:'', ts:'' };
+  openSheetHtml(`<h2>Sección</h2>
+    <div class="field"><label>Letra</label><input type="text" id="cifSecL" value="${escapeHtml(r.label||'')}" placeholder="A"></div>
+    <div class="field"><label>Nombre</label><input type="text" id="cifSecN" value="${escapeHtml(r.name||'')}" placeholder="Verso"></div>
+    <div class="field"><label>Compás (opcional)</label><input type="text" id="cifSecT" value="${escapeHtml(r.ts||'')}" placeholder="4/4"></div>
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="cifSecOk" style="flex:1;">Listo</button></div>`);
+  $('sheetCancel').addEventListener('click', closeSheet);
+  $('cifSecOk').addEventListener('click', ()=>{
+    const v = { k:'sec', label:$('cifSecL').value.trim()||'A', name:$('cifSecN').value.trim(), ts:$('cifSecT').value.trim() };
+    if(i != null) CIF.rows[i] = v;
+    else { const at = Math.max(0, CIF.rows.findIndex((x,j)=>j >= (activeRow()||0) && x.k==='row' && !x.s.length)); CIF.rows.splice(at < 0 ? CIF.rows.length-1 : at, 0, v); }
+    closeSheet(); snap(); cifSave(); renderAll();
+  });
+}
+function activeRow(){ for(let i=CIF.rows.length-1;i>=0;i--) if(CIF.rows[i].k==='row' && CIF.rows[i].s.length) return i+1; return 0; }
+
+/* ---- calibración ---- */
+let TR = { i:0, rep:0, strokes:[], drawing:null };
+const REPS = 2;
+function trainShow(){
+  const sym = SYMS[TR.i];
+  $('cifTrainSym').textContent = sym;
+  $('cifTrainProg').textContent = (TR.i+1) + ' / ' + SYMS.length + ' · ' + (TR.rep+1) + ' de ' + REPS;
+  TR.strokes = []; $('cifTrainSvg').innerHTML = '';
+}
+function trainRender(){ $('cifTrainSvg').innerHTML = TR.strokes.map(s=>pathOf({ p:s, w:4 })).join(''); }
+function openTrain(){
+  $('cifTrain').classList.remove('hidden'); TR.i = 0; TR.rep = 0; trainShow();
+}
+(function(){
+  const svg = $('cifTrainSvg');
+  const U = e=>{ const r = svg.getBoundingClientRect(); return [ +((e.clientX-r.left)/r.width*400).toFixed(1), +((e.clientY-r.top)/r.height*300).toFixed(1) ]; };
+  svg.addEventListener('pointerdown', e=>{ e.preventDefault(); try{ svg.setPointerCapture(e.pointerId); }catch(_){} TR.drawing = [U(e)]; TR.strokes.push(TR.drawing); });
+  svg.addEventListener('pointermove', e=>{ if(!TR.drawing) return; e.preventDefault(); let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; if(!evs.length) evs = [e]; evs.forEach(ev=>{ const p = U(ev), q = TR.drawing[TR.drawing.length-1]; if(Math.hypot(p[0]-q[0],p[1]-q[1]) >= 1.2) TR.drawing.push(p); }); trainRender(); });
+  const end = ()=>{ TR.drawing = null; };
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+  svg.addEventListener('touchstart', e=>e.preventDefault(), { passive:false });
+})();
+function trainNext(){
+  TR.rep++;
+  if(TR.rep >= REPS){ TR.rep = 0; TR.i++; }
+  if(TR.i >= SYMS.length){ $('cifTrain').classList.add('hidden'); toast('¡Listo! Ya conozco tu letra'); renderAll(); return; }
+  trainShow();
+}
+$('btnCifTrainOk').addEventListener('click', ()=>{
+  if(!TR.strokes.length){ toast('Escribí el símbolo primero'); return; }
+  if(TR.rep === 0) TPL[SYMS[TR.i]] = [];
+  addTemplate(SYMS[TR.i], TR.strokes); trainNext();
+});
+$('btnCifTrainClear').addEventListener('click', ()=>{ TR.strokes = []; trainRender(); });
+$('btnCifTrainSkip').addEventListener('click', ()=>{ TR.rep = REPS-1; trainNext(); });
+$('btnCifTrainExit').addEventListener('click', ()=>{ $('cifTrain').classList.add('hidden'); renderAll(); });
+$('btnCifTrainReset').addEventListener('click', ()=> confirmSheet('Borrar mi letra', 'Se borran todas las plantillas aprendidas. ¿Seguro?', ()=>{ TPL = {}; saveTpl(); renderAll(); toast('Letra borrada'); }, 'Borrar'));
+
+/* ---- abrir / cerrar / barra ---- */
+function openCif(){
+  SONG = ui.editingSongId ? state.songs.find(x=>x.id===ui.editingSongId) : null;
+  CIF = (SONG && SONG.cif) ? SONG.cif : (window.__cifDraft || { rows:[] });
+  if(!SONG) window.__cifDraft = CIF;
+  if(!Array.isArray(CIF.rows)) CIF.rows = [];
+  STACK = []; SI = -1; snap();
+  $('cifScreen').classList.remove('hidden');
+  $('cifSong').textContent = (document.getElementById('fTitle').value || '').trim() || 'Nueva canción';
+  renderAll(); snap();
+}
+function closeCif(){ $('cifScreen').classList.add('hidden'); }
+$('btnChartCif').addEventListener('click', openCif);
+$('btnCloseCif').addEventListener('click', ()=>{ cifSave(); closeCif(); });
+$('btnCifUndo').addEventListener('click', ()=>{ if(SI > 0){ SI--; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
+$('btnCifRedo').addEventListener('click', ()=>{ if(SI < STACK.length-1){ SI++; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
+$('btnCifLine').addEventListener('click', ()=>{ CIF.rows.push({ k:'row', s:[] }); snap(); cifSave(); renderAll(); $('cifPageWrap').scrollTop = 1e6; });
+$('btnCifSec').addEventListener('click', ()=>openSecSheet(null));
+$('btnCifErase').addEventListener('click', ()=>{ TOOL = TOOL === 'erase' ? 'pen' : 'erase'; $('btnCifErase').classList.toggle('primary', TOOL==='erase'); });
+$('btnCifFinger').addEventListener('click', ()=>{ FINGER = !FINGER; $('btnCifFinger').classList.toggle('primary', FINGER); $('cifPage').classList.toggle('finger', FINGER); });
+$('btnCifTrain').addEventListener('click', openTrain);
+$('cifTrainHint').addEventListener('click', openTrain);
+$('btnCifKeys').addEventListener('click', ()=>{ cifSave(); closeCif(); showChartFreeMode(); });
+$('btnCifPlay').addEventListener('click', ()=>{ cifSave(); const b = document.getElementById('btnChartPlay'); b.click(); });
+$('btnCifApply').addEventListener('click', ()=>{
+  const chart = buildChart(CIF);
+  if(!chart.sections.length){ toast('Todavía no hay compases cerrados'); return; }
+  const apply = ()=>{
+    const t = $('fChartText'); t.value = chartToText(chart); t.dispatchEvent(new Event('input'));
+    cifSave(); closeCif(); showChartGridMode(); toast('Pasado a la tabla de acordes');
+  };
+  if(($('fChartText').value || '').trim()) confirmSheet('Pasar a la tabla', 'Esto reemplaza la tabla de acordes actual por lo que escribiste acá. ¿Seguir?', apply, 'Reemplazar');
+  else apply();
+});
 })();
 
 })();
