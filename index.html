@@ -10496,13 +10496,13 @@ function recognizeGlyph(strokes, Href){
     (DEF[sym]||[]).forEach(t=>{ best = Math.min(best, cloudMatch(c, t) * 1.12); });
     (TPL[sym]||[]).forEach(t=>{ best = Math.min(best, cloudMatch(c, t)); });
     if(best >= 1e9) return;
-    if(tall > 0.7 && '°øsu+-ajmb'.includes(sym) && sym !== 'b') best *= 1.35;   // letras grandes: no son sufijos chicos
-    if(tall < 0.45 && 'ABCDEFG'.includes(sym)) best *= 1.35;                     // glifos chicos: no son raíces
+    if(tall > 0.8 && '°øsu+-ajm'.includes(sym)) best *= 1.35;   // letras grandes: no son sufijos chicos
+    if(tall < 0.7 && 'ABCDEFG'.includes(sym)) best *= 1.4;                     // glifos chicos: no son raíces
     res.push({ sym, d: best });
   });
   res.sort((a,b)=>a.d-b.d);
   if(!res.length) return { sym:'?', alts:[], d:9 };
-  return { sym: res[0].d <= 3.4 ? res[0].sym : '?', alts: res.slice(0,3).map(r=>r.sym), d: res[0].d, list: res.slice(0,5) };
+  return { sym: res[0].d <= 3.4 ? res[0].sym : '?', alts: res.slice(0,3).map(r=>r.sym), d: res[0].d, list: res.slice(0,5), root: res.find(o=>'ABCDEFG'.includes(o.sym)) || null, tall };
 }
 function addTemplate(sym, strokes){
   const c = cloudOf(strokes); if(!c) return;
@@ -10554,13 +10554,14 @@ function analyze(row){
     else glyphs.push({ st:[s], x0:s.bb.x0, x1:s.bb.x1, y0:s.bb.y0, y1:s.bb.y1 });
   });
   const Hmax = Math.max(40, ...glyphs.map(g=>g.y1-g.y0));
-  glyphs.forEach(g=>{ const r = recognizeGlyph(g.st.map(s=>s.p), Hmax); g.sym = r.sym; g.alts = r.alts; g.list = r.list || []; });
+  glyphs.forEach(g=>{ const r = recognizeGlyph(g.st.map(s=>s.p), Hmax); g.sym = r.sym; g.alts = r.alts; g.list = r.list || []; g.root = r.root; g.tall = r.tall; });
   // ---- decodificación por ACORDE: se prueban las lecturas más probables de cada letra y se elige la que forma un acorde válido
   const decodeSeg = (i, j)=>{
     const gl = glyphs.slice(i, j+1), n = gl.length;
     const K = n <= 5 ? 5 : 4;
     const lists = gl.map(g=>{
       const L = (g.list && g.list.length ? g.list : [{ sym:g.sym, d:3 }]).slice(0, K).map(o=>Object.assign({}, o));
+      if(g.root && !L.some(o=>o.sym===g.root.sym)) L.push({ sym:g.root.sym, d:g.root.d });
       const one = L.find(o=>o.sym==='1');
       if(one){ if(!L.some(o=>o.sym==='j')) L.push({ sym:'j', d:one.d+0.3 }); if(!L.some(o=>o.sym==='7')) L.push({ sym:'7', d:one.d+0.4 }); }   // el 1 suelto casi siempre es la j o un 7 sin rayita
       return L;
@@ -10579,6 +10580,7 @@ function analyze(row){
         return;
       }
       lists[k].forEach(o=>{
+        if(k > 0 && gl[k].tall >= 0.85 && gl[k].root && gl[k].root.d < 2.6 && gl[k].list.length && gl[k].root.d <= gl[k].list[0].d + 0.7 && !'ABCDEFG#b/'.includes(o.sym)) { /* parece una raíz nueva: cuesta seguir el acorde anterior */ o = { sym:o.sym, d:o.d + 1.2 }; }
         if(k === 0 && !'ABCDEFG'.includes(o.sym) && !(o.sym==='b')) return;
         syms.push(o.sym); rec(k+1, acc, cost + o.d, syms); syms.pop();
       });
