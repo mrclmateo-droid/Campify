@@ -893,6 +893,10 @@ body.stage-mode .present-play{display:none !important;}
 .cif-sec{display:flex; align-items:center; gap:10px; padding:10px 14px; background:#ebe7da; border-bottom:1px solid #d9d5c8; font-size:16px; color:#14161a;}
 .cif-badge{background:#14161a; color:#fff; border-radius:6px; padding:2px 8px; font-weight:800;}
 .cif-ts{color:#777; font-size:13px;} .cif-sec-x{margin-left:auto; color:#aaa; padding:4px 8px;}
+.cif-row{container-type:inline-size;}
+.cif-typed{position:absolute; top:50%; transform:translateY(-52%); font:500 5.6cqw/1 var(--font-sans); color:#14161a; white-space:nowrap; pointer-events:none;}
+.cif-tbar{position:absolute; top:14%; bottom:14%; border-left:2px solid #14161a; pointer-events:none;}
+.cif-tbar.dbl{width:3px; border-right:2px solid #14161a;}
 #cifHelp{padding:8px 14px calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--bg-elev); font-size:12px;}
 #cifTrainHint{padding:8px 14px; background:color-mix(in srgb, var(--accent) 14%, transparent); cursor:pointer;}
 #cifTrainSvg{flex:none; width:min(92vw,520px); aspect-ratio:4/3; margin:0 auto; background:#f7f5ef; color:#14161a; border-radius:12px; touch-action:none; cursor:crosshair;}
@@ -1610,7 +1614,7 @@ body.stage-mode .present-play{display:none !important;}
   </div>
   <div id="cifTrainHint" class="hint hidden">Ya lee letra genérica. Para que lea mejor la tuya, tocá acá y escribí cada símbolo 2 veces (opcional). También aprende cada vez que corregís un acorde.</div>
   <div id="cifPageWrap"><div id="cifPage"></div></div>
-  <div class="hint" id="cifHelp">Escribí un renglón por línea. Una <b>raya alta</b> (de arriba a abajo del renglón) cierra el compás. Los acordes separados por espacio van repartidos en los pulsos según dónde los escribas.</div>
+  <div class="hint" id="cifHelp">Escribí un renglón por línea. Una <b>raya alta</b> cierra el compás. <b>Pasar a la tabla</b> cambia la tinta reconocida por acordes grandes y podés seguir escribiendo. <b>Tachá</b> (zigzag) para borrar; tocá un acorde grande para cambiarlo.</div>
 </div>
 <div id="cifTrain" class="hidden">
   <div class="chart-editor-bar">
@@ -10410,7 +10414,9 @@ const PROTO = {
  '+':[[[[[.5,0],[.5,1]],[[0,.5],[1,.5]]]]],
  '-':[[[[0,.5],[1,.5]]]],
  s:[[[[.9,.15],[.5,0],[.1,.25],[.5,.5],[.9,.75],[.5,1],[.1,.85]]]],
- u:[[[[0,0],[.1,.8],[.5,1],[.9,.8],[1,0]]]]
+ u:[[[[0,0],[.1,.8],[.5,1],[.9,.8],[1,0]]]],
+ '(':[[[[.75,0],[.3,.2],[.1,.5],[.3,.8],[.75,1]]]],
+ ')':[[[[.25,0],[.7,.2],[.9,.5],[.7,.8],[.25,1]]]]
 };
 /* PROTO[sym] = lista de variantes; cada variante = lista de trazos (o 1 trazo suelto) */
 let DEF = null;
@@ -10514,9 +10520,9 @@ function addTemplate(sym, strokes){
 /* ---- análisis de una línea de tinta ---- */
 const bbox = s=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; s.p.forEach(q=>{ x0=Math.min(x0,q[0]); y0=Math.min(y0,q[1]); x1=Math.max(x1,q[0]); y1=Math.max(y1,q[1]); }); return { x0, y0, x1, y1, w:x1-x0, h:y1-y0 }; };
 const median = a=>{ const b = a.slice().sort((x,y)=>x-y); return b.length ? b[Math.floor(b.length/2)] : 0; };
-const CIF_Q = /^(?:maj|M|min|m|dim|aug|sus[24]?|add|°|ø|∆|\+|-)?(?:5|69|6|7|9|11|13)?(?:sus[24]?|add(?:2|4|9|11|13)|[#b](?:5|9|11|13)|\+5)*$/;
+const CIF_Q = /^(?:maj|M|min|m|dim|aug|sus[24]?|add|°|ø|∆|\+|-)?(?:5|69|6|7|9|11|13)?(?:sus[24]?|add(?:2|4|9|11|13)|[#b](?:5|9|11|13)|\+5|\((?:[#b]?(?:5|9|11|13|b?9)|add(?:9|11|13))(?:,?[#b]?(?:5|9|11|13))*\))*$/;
 function cifChordOk(t){
-  if(!t || !freeTokenOk(t)) return false;
+  if(!t || !freeTokenOk(t.replace(/[()]/g,''))) return false;
   const m = t.match(/^([A-G])([#b]?)([^\/]*)(\/([A-G])([#b]?))?$/);
   return !!m && CIF_Q.test(m[3]);
 }
@@ -10533,8 +10539,8 @@ function glyphsToChord(glyphs){
   });
   return freeNormToken(out);
 }
-function analyze(row){
-  const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s) }));
+function analyze(row, inkOnly){
+  const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s), k: s.id != null ? s.id : 'i'+i }));
   const bars = [], dots = [], marks = [];
   const cand = strokes.filter(s=> s.bb.h >= RH*0.6 && s.bb.w < s.bb.h*0.35);
   const others = strokes.filter(s=> !cand.includes(s));
@@ -10616,19 +10622,23 @@ function analyze(row){
     });
   }
   chords.forEach(c=>{
-    c.key = c.gl.map(g=>g.st.map(s=>s.i).join('.')).join('_');
+    c.key = c.gl.map(g=>g.st.map(s=>s.k).join('.')).join('_');
     const fx = row.fx && row.fx[c.key];
     c.auto = c.dec ? c.dec.txt : '?';
     c.text = fx != null ? fx : c.auto;
     c.ok = c.text && !c.text.includes('?') && cifChordOk(c.text);
     c.fixed = fx != null;
   });
-  const bxs = bars.map(s=>(s.bb.x0+s.bb.x1)/2).sort((a,b)=>a-b);
+  const T = (!inkOnly && row.typed) ? row.typed : { ch:[], bars:[] };
+  T.ch.forEach((t,ti)=>{ chords.push({ gl:[], x0:t.x0, x1:t.x1, y0:40, y1:140, key:'t'+ti, text:t.text, auto:t.text, ok:true, fixed:true, typed:true, ref:t }); });
+  chords.sort((a,b)=>a.x0-b.x0);
+  const barList = bars.map(s=>({ i:s.i, x:(s.bb.x0+s.bb.x1)/2 })).sort((a,b)=>a.x-b.x);
+  const bxs = bars.map(s=>(s.bb.x0+s.bb.x1)/2).concat(...T.bars.map(b=> b.n>1 ? [b.x, b.x+8] : [b.x])).sort((a,b)=>a-b);
   const dotXs = marks.filter(s=>!glyphStrokes.includes(s)).map(s=>(s.bb.x0+s.bb.x1)/2);
   const intervals = []; let start = 0;
   bxs.forEach(x=>{ if(x - start < 40){ start = x; return; } intervals.push({ x0:start, x1:x }); start = x; });
   const open = { x0:start, x1:W };
-  return { chords, intervals, open, bxs, dotXs, Href, barIdx: bars.map(s=>s.i) };
+  return { chords, intervals, open, bxs, dotXs, Href, barIdx: bars.map(s=>s.i), barList };
 }
 function barText(chordsIn, iv, beats){
   if(!chordsIn.length) return '';
@@ -10636,12 +10646,12 @@ function barText(chordsIn, iv, beats){
   chordsIn.forEach(c=>{
     let sl = Math.max(0, Math.min(beats-1, Math.floor(((c.x0 - iv.x0) / Math.max(1, iv.x1 - iv.x0)) * beats)));
     while(slots[sl] != null && sl < beats-1) sl++;
-    slots[sl] = c.text; pos.push(sl);
+    slots[sl] = c.text.replace(/[()]/g,''); pos.push(sl);
   });
   const n = chordsIn.length;
   // ¿coincide con el reparto parejo? entonces texto simple
   const even = []; { let acc = 0; const base = Math.floor(beats/n), extra = beats % n; for(let i=0;i<n;i++){ even.push(acc); acc += base + (i < extra ? 1 : 0); } }
-  const sorted = chordsIn.map((c,i)=>({ t:c.text, p:pos[i] })).sort((a,b)=>a.p-b.p);
+  const sorted = chordsIn.map((c,i)=>({ t:c.text.replace(/[()]/g,''), p:pos[i] })).sort((a,b)=>a.p-b.p);
   if(sorted.every((s,i)=>s.p === even[i])) return sorted.map(s=>s.t).join(' ');
   const toks = []; let last = sorted[sorted.length-1].p;
   for(let i=0;i<=last;i++) toks.push(slots[i] != null ? slots[i] : '.');
@@ -10664,9 +10674,11 @@ function buildChart(cif){
   return { sections: sections.filter(s=>s.measures.length) };
 }
 window.__cifChart = ()=> buildChart(CIF);
+window.__cifChordOk = cifChordOk;
 
 /* ---- estado ---- */
 let CIF = { rows:[] }, SONG = null, STACK = [], SI = -1, TOOL = 'pen', FINGER = false, DRAW = null;
+let UIDN = 0; const uid = ()=> Date.now().toString(36) + (UIDN++).toString(36);
 const $ = id => document.getElementById(id);
 function cifSave(){ if(SONG){ SONG.cif = CIF; saveState(); } }
 function snap(){
@@ -10687,7 +10699,9 @@ const pathOf = s=>{
 function labelsHtml(row){
   const a = analyze(row);
   const lastClosed = a.intervals.length ? a.intervals[a.intervals.length-1].x1 : 0;
-  return a.chords.map(c=>{
+  const tb = (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>`).join('');
+  return tb + a.chords.map(c=>{
+    if(c.typed) return `<span class="cif-typed" style="left:${c.x0/10}%">${escapeHtml(c.text).replace(/b(?=\d|\(|$)/g,'♭')}</span>`;
     const open = (c.x0+c.x1)/2 >= a.open.x0 && a.bxs.length >= 0 && (c.x0+c.x1)/2 > lastClosed;
     const top = Math.max(0, c.y0 - 34) / RH * 100;
     return `<button type="button" class="cif-lab${c.ok?'':' bad'}${open?' open':''}" data-key="${c.key}" style="left:${c.x0/10}%; top:${top}%;">${escapeHtml(c.text || '?')}</button>`;
@@ -10730,7 +10744,13 @@ function eraseAt(row, pt){
   let hit = false;
   const segD = (a,c)=>{ const dx=c[0]-a[0], dy=c[1]-a[1], l2=dx*dx+dy*dy; let t = l2 ? ((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/l2 : 0; t = Math.max(0,Math.min(1,t)); return Math.hypot(a[0]+t*dx-pt[0], a[1]+t*dy-pt[1]); };
   row.s = row.s.filter(s=>{ const d = s.p.length === 1 ? segD(s.p[0],s.p[0]) < 14 : s.p.some((q,i)=> i && segD(s.p[i-1], q) < 14); if(d) hit = true; return !d; });
-  if(hit) row.fx = {};
+  if(row.typed){
+    const W2 = (t)=> Math.max(t.x1, t.x0 + 30*t.text.length);
+    const n0 = row.typed.ch.length + row.typed.bars.length;
+    row.typed.ch = row.typed.ch.filter(t=> !(pt[0] >= t.x0-8 && pt[0] <= W2(t)+8 && pt[1] >= 30 && pt[1] <= 150));
+    row.typed.bars = row.typed.bars.filter(b=> !(Math.abs(pt[0]-b.x) < 10));
+    if(row.typed.ch.length + row.typed.bars.length !== n0) hit = true;
+  }
   return hit;
 }
 const page = $('cifPage');
@@ -10741,7 +10761,7 @@ page.addEventListener('pointerdown', e=>{
   const erasing = TOOL === 'erase' || e.button === 5 || (e.buttons & 32);
   if(erasing){ DRAW = { i, svg, erase:true, changed: eraseAt(row, toU(svg,e)) }; if(DRAW.changed) renderRowAt(i); return; }
   const w = e.pointerType === 'pen' && e.pressure ? +(3 + e.pressure*1.6).toFixed(1) : 3.6;
-  DRAW = { i, svg, s:{ w, p:[toU(svg,e)] } };
+  DRAW = { i, svg, t0: Date.now(), s:{ w, id: uid(), p:[toU(svg,e)] } };
   row.s.push(DRAW.s);
 });
 page.addEventListener('pointermove', e=>{
@@ -10753,10 +10773,63 @@ page.addEventListener('pointermove', e=>{
   evs.forEach(ev=>{ const p = toU(d.svg,ev), q = d.s.p[d.s.p.length-1]; if(Math.hypot(p[0]-q[0], p[1]-q[1]) >= 1.5) d.s.p.push(p); });
   d.svg.innerHTML = row.s.map(pathOf).join('');
 });
+function isScribble(p){
+  if(p.length < 8) return false;
+  let x0=1e9,x1=-1e9; p.forEach(q=>{ x0=Math.min(x0,q[0]); x1=Math.max(x1,q[0]); });
+  if(x1 - x0 < 30) return false;
+  let rev = 0, dir = 0, ext = p[0][0];
+  p.forEach(q=>{
+    const x = q[0];
+    if(dir >= 0 && x < ext - 10){ if(dir === 1) rev++; dir = -1; ext = x; }
+    else if(dir <= 0 && x > ext + 10){ if(dir === -1) rev++; dir = 1; ext = x; }
+    else if((dir === 1 && x > ext) || (dir === -1 && x < ext)) ext = x;
+  });
+  let len = 0; for(let k=1;k<p.length;k++) len += Math.hypot(p[k][0]-p[k-1][0], p[k][1]-p[k-1][1]);
+  return rev >= 4 && len > 2.5 * (x1 - x0);
+}
+function scratchOut(row, sc){
+  const bb = bbox(sc), pad = 6;
+  const X0 = bb.x0 - pad, X1 = bb.x1 + pad, Y0 = bb.y0 - pad, Y1 = bb.y1 + pad;
+  let n = 0;
+  row.s = row.s.filter(st=>{
+    if(st === sc) return false;
+    const b = bbox(st);
+    const ox = Math.min(b.x1, X1) - Math.max(b.x0, X0), oy = Math.min(b.y1, Y1) - Math.max(b.y0, Y0);
+    if(ox < 0 || oy < 0) return true;
+    const area = Math.max(1, (b.w || 1) * (b.h || 1)), inter = Math.max(ox, 1) * Math.max(oy, 1);
+    const hit = inter / area >= 0.5 || (b.x0+b.x1)/2 >= X0 && (b.x0+b.x1)/2 <= X1 && (b.y0+b.y1)/2 >= Y0 && (b.y0+b.y1)/2 <= Y1;
+    if(hit) n++;
+    return !hit;
+  });
+  if(row.typed){
+    const tw = t=> Math.max(t.x1, t.x0 + 30*t.text.length);
+    row.typed.ch = row.typed.ch.filter(t=>{
+      const ox = Math.min(tw(t), X1) - Math.max(t.x0, X0), w = tw(t) - t.x0;
+      const hit = ox >= 0.4 * w && Y0 < 150 && Y1 > 30; if(hit) n++; return !hit;
+    });
+    row.typed.bars = row.typed.bars.filter(b=>{ const hit = b.x >= X0 && b.x <= X1; if(hit) n++; return !hit; });
+  }
+  return n;
+}
 const endDraw = e=>{
   const d = DRAW; if(!d) return; DRAW = null;
   const wasLast = d.i === CIF.rows.length-1;
   if(d.erase && !d.changed) return;
+  if(!d.erase){
+    const row = CIF.rows[d.i], sc = d.s;
+    if(isScribble(sc.p)){
+      const n = scratchOut(row, sc);
+      row.s = row.s.filter(st=>st !== sc);
+      snap(); cifSave(); renderRowAt(d.i); updateInfo(); if(n) toast('Borrado');
+      return;
+    }
+    const b = bbox(sc);
+    if(sc.p.length <= 4 && b.w < 8 && b.h < 8 && Date.now() - d.t0 < 400 && row.typed){
+      const px = (b.x0+b.x1)/2, py = (b.y0+b.y1)/2;
+      const ti = row.typed.ch.findIndex(t=> px >= t.x0-6 && px <= Math.max(t.x1, t.x0+30*t.text.length)+6 && py >= 30 && py <= 150);
+      if(ti >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openFixSheet(d.i, 't'+ti); return; }
+    }
+  }
   if(wasLast && !d.erase) ensureRows();
   snap(); cifSave();
   if(wasLast && !d.erase) renderAll(); else renderRowAt(d.i);
@@ -10803,7 +10876,7 @@ function symbolsOf(text){
 function openFixSheet(ri, key){
   const row = CIF.rows[ri]; const a = analyze(row);
   const c = a.chords.find(x=>x.key === key); if(!c) return;
-  const sugg = suggestChordCandidates(c.text).slice(0,4);
+  const sugg = suggestChordCandidates(c.text.replace(/[()]/g,'')).slice(0,4);
   const chips = ['A','B','C','D','E','F','G','#','b','m','7','maj7','sus4','dim','/','9','6','add9'];
   openSheetHtml(`<h2>¿Qué acorde es?</h2><div class="hint" style="margin-bottom:8px;">Decile qué escribiste: así aprende tu letra y la próxima vez lo reconoce solo.</div>
     <div class="field"><input type="text" id="cifFixIn" value="${escapeHtml(c.text==='?'?'':c.text)}" autocapitalize="off" autocorrect="off" spellcheck="false" style="font-size:26px;"></div>
@@ -10818,12 +10891,14 @@ function openFixSheet(ri, key){
   document.querySelectorAll('#sheetBody [data-set]').forEach(b=> b.addEventListener('click', ()=>{ inp.value = b.dataset.set; }));
   $('sheetCancel').addEventListener('click', closeSheet);
   $('cifFixDel').addEventListener('click', ()=>{
+    if(c.typed){ row.typed.ch = row.typed.ch.filter(t=>t !== c.ref); closeSheet(); snap(); cifSave(); renderAll(); return; }
     const idx = new Set(); c.gl.forEach(g=>g.st.forEach(s=>idx.add(s.i)));
-    row.s = row.s.filter((s,i)=>!idx.has(i)); row.fx = {};
+    row.s = row.s.filter((s,i)=>!idx.has(i));
     closeSheet(); snap(); cifSave(); renderAll();
   });
   $('cifFixOk').addEventListener('click', ()=>{
     let txt = freeNormToken(inp.value.trim());
+    if(c.typed){ c.ref.text = txt; c.ref.x1 = Math.max(c.ref.x1, c.ref.x0 + 30*txt.length); closeSheet(); snap(); cifSave(); renderAll(); return; }
     // aprender: si la cantidad de símbolos coincide con la de grafemas escritos
     symbolsOf(txt).some(syms=>{
       if(syms.length !== c.gl.length) return false;
@@ -10898,6 +10973,7 @@ function openCif(){
   CIF = (SONG && SONG.cif) ? SONG.cif : (window.__cifDraft || { rows:[] });
   if(!SONG) window.__cifDraft = CIF;
   if(!Array.isArray(CIF.rows)) CIF.rows = [];
+  CIF.rows.forEach(r=>{ if(r.s) r.s.forEach(st=>{ if(st.id == null) st.id = uid(); }); });
   STACK = []; SI = -1; snap();
   $('cifScreen').classList.remove('hidden');
   $('cifSong').textContent = (document.getElementById('fTitle').value || '').trim() || 'Nueva canción';
@@ -10916,15 +10992,62 @@ $('btnCifTrain').addEventListener('click', openTrain);
 $('cifTrainHint').addEventListener('click', openTrain);
 $('btnCifKeys').addEventListener('click', ()=>{ cifSave(); closeCif(); showChartFreeMode(); });
 $('btnCifPlay').addEventListener('click', ()=>{ cifSave(); const b = document.getElementById('btnChartPlay'); b.click(); });
+/* ---- pasar a la tabla: la tinta reconocida se reemplaza por acordes grandes en la misma hoja ---- */
+function commitSheet(){
+  let n = 0;
+  CIF.rows.forEach(row=>{
+    if(row.k !== 'row' || !row.s.length) return;
+    const a = analyze(row, true);
+    const bl = a.barList.slice();
+    const groups = [];
+    bl.forEach(b=>{ const g = groups[groups.length-1]; if(g && b.x - g.xs[g.xs.length-1] < 40){ g.xs.push(b.x); g.ids.push(b.i); } else groups.push({ xs:[b.x], ids:[b.i] }); });
+    const ivs = []; let prevEnd = 0, prevG = null;
+    groups.forEach(g=>{
+      if(g.xs[0] - prevEnd >= 40) ivs.push({ x0:prevEnd, x1:g.xs[0], left:prevG, right:g, st:'none' });
+      prevEnd = g.xs[g.xs.length-1]; prevG = g;
+    });
+    const remove = new Set();
+    ivs.forEach(iv=>{
+      const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1; });
+      if(!cs.length){ iv.st = 'none'; return; }
+      if(!cs.every(c=>c.ok)){ iv.st = 'keep'; return; }
+      iv.st = 'done';
+      row.typed = row.typed || { ch:[], bars:[] };
+      cs.forEach(c=>{
+        row.typed.ch.push({ x0:Math.round(c.x0), x1:Math.round(Math.max(c.x1, c.x0 + 30*c.text.length)), text:c.text });
+        c.gl.forEach(g=>g.st.forEach(st=>remove.add(st.i)));
+        n++;
+      });
+    });
+    const openHas = a.chords.some(c=> (c.x0+c.x1)/2 >= prevEnd);
+    groups.forEach((g,gi)=>{
+      const L = ivs.find(iv=>iv.right === g), R = ivs.find(iv=>iv.left === g);
+      const ls = L ? L.st : 'none';
+      const rs = R ? R.st : (gi === groups.length-1 && openHas ? 'keep' : 'none');
+      if((ls === 'done' || rs === 'done') && ls !== 'keep' && rs !== 'keep'){
+        g.ids.forEach(i=>remove.add(i));
+        row.typed = row.typed || { ch:[], bars:[] };
+        const x = Math.round(g.xs[0]);
+        if(!row.typed.bars.some(b=>Math.abs(b.x - x) < 10)) row.typed.bars.push({ x, n: g.xs.length > 1 ? 2 : 1 });
+      }
+    });
+    if(remove.size) row.s = row.s.filter((st,i)=>!remove.has(i));
+  });
+  return n;
+}
 $('btnCifApply').addEventListener('click', ()=>{
+  const n = commitSheet();
+  if(n){ snap(); cifSave(); renderAll(); }
   const chart = buildChart(CIF);
   if(!chart.sections.length){ toast('Todavía no hay compases cerrados'); return; }
-  if(chartToText(chart).includes('?')){ toast('Hay acordes sin reconocer (naranja): tocalos y decime cuáles son'); return; }
+  const txt = chartToText(chart);
+  if(txt.includes('?')){ toast('Pasé los acordes reconocidos. Quedan acordes sin reconocer (naranja): tocalos y decime cuáles son'); return; }
   const apply = ()=>{
-    const t = $('fChartText'); t.value = chartToText(chart); t.dispatchEvent(new Event('input'));
-    cifSave(); closeCif(); showChartGridMode(); toast('Pasado a la tabla de acordes');
+    const t = $('fChartText'); t.value = txt; t.dispatchEvent(new Event('input'));
+    window.__cifLast = txt; cifSave(); toast('Pasado a la tabla · podés seguir escribiendo');
   };
-  if(($('fChartText').value || '').trim()) confirmSheet('Pasar a la tabla', 'Esto reemplaza la tabla de acordes actual por lo que escribiste acá. ¿Seguir?', apply, 'Reemplazar');
+  const cur = ($('fChartText').value || '').trim();
+  if(cur && cur !== window.__cifLast) confirmSheet('Pasar a la tabla', 'Esto reemplaza la tabla de acordes actual por lo que escribiste acá. ¿Seguir?', apply, 'Reemplazar');
   else apply();
 });
 })();
