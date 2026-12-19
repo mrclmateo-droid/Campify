@@ -10540,7 +10540,7 @@ function analyze(row){
   const others = strokes.filter(s=> !cand.includes(s));
   strokes.forEach(s=>{
     // una raya vertical es raya de compás sólo si no hay otro trazo (letra) cruzándola en horizontal: la barra de la D, la F o el # no cuentan
-    const isBar = cand.includes(s) && !others.some(o=> o.bb.x1 >= s.bb.x0 - 4 && o.bb.x0 <= s.bb.x1 + 4);
+    const isBar = cand.includes(s) && !others.some(o=> Math.max(o.bb.w, o.bb.h) >= 30 && o.bb.x1 >= s.bb.x0 - 4 && o.bb.x0 <= s.bb.x1 + 4);   // un puntito o una colita junto a la raya no la anulan
     if(isBar) bars.push(s); else marks.push(s);
   });
   const hs = marks.filter(s=>s.bb.h > 18).map(s=>s.bb.h);
