@@ -859,6 +859,21 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
 .present-play{display:none;}
 body:not(.mode-cantante) #viewModeToggle:not(.hidden) ~ .present-play{display:inline-flex;}
 body.stage-mode .present-play{display:none !important;}
+
+#chartFreeBody{flex-direction:column;}
+#chartFreeWrite{flex:1.2; min-height:0; display:flex; flex-direction:column; padding:10px 16px 0;}
+#fChartFree{
+  flex:1; min-height:160px; width:100%; resize:none; border:0; outline:none; color:var(--text);
+  font-family:var(--font-mono); font-size:26px; line-height:56px; padding:0 4px; white-space:pre; overflow:auto; tab-size:4;
+  background:repeating-linear-gradient(to bottom, transparent 0, transparent 55px, var(--border) 55px, var(--border) 56px);
+  background-attachment:local;
+}
+#chartFreeHint{padding:6px 2px 8px; font-size:12px;}
+#chartFreeCheck{flex:1; min-height:0; overflow-y:auto; border-top:1px solid var(--border); background:var(--bg-elev); padding:10px 14px;}
+.free-prob{display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; margin-bottom:8px; border:1px solid var(--accent); border-radius:10px; background:color-mix(in srgb, var(--accent) 10%, transparent);}
+.free-prob b{font-family:var(--font-mono); font-size:16px;}
+.free-prob .lnk{font-size:12px; color:var(--text-dim); flex:1 1 100%;}
+#chartFreePreview .chart-measure-perf{cursor:pointer;}
 </style>
 </head>
 <body data-theme="dark">
@@ -1454,6 +1469,7 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small play-set-btn" id="btnChartPlaySet" title="Ajustes de sonido">🎚</button>
       <button class="btn small" id="btnChartUndo" title="Deshacer" disabled>↶</button>
       <button class="btn small" id="btnChartRedo" title="Rehacer" disabled>↷</button>
+      <button class="btn small" id="btnChartFree" title="Escribir libre con el lápiz: una línea por compás">✍️ Libre</button>
       <button class="btn small" id="btnChartModeToggle" title="Escribir como texto">Texto</button>
       <button class="btn small" id="btnGenerateChart" title="Generar desde la letra">Desde la letra</button>
       <button class="btn small" id="btnGenerateFromAudio" title="Escuchar el audio adjunto y marcar dónde cambia cada acorde" disabled>Desde audio</button>
@@ -1470,6 +1486,17 @@ body.stage-mode .present-play{display:none !important;}
   <div class="chart-editor-body hidden" id="chartTextBody">
     <div class="chart-editor-pane" style="flex:1;">
       <textarea id="fChartText" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="[A]&#10;C | CM7 | C7 | F&#10;Fm6 | C | D7 | CM7(1)&#10;C(2)&#10;&#10;[B: Melo]&#10;Dm | G | C | %"></textarea>
+    </div>
+  </div>
+
+  <div class="chart-editor-body hidden" id="chartFreeBody">
+    <div id="chartFreeWrite">
+      <textarea id="fChartFree" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="[A: Verso]&#10;Am  F&#10;C G&#10;Dm . . E&#10;&#10;Escribí con el lápiz o el teclado: una línea = un compás."></textarea>
+      <div class="hint" id="chartFreeHint">Una línea = un compás. Cada acorde separado por espacio = un pulso. Dos espacios o un punto <b>.</b> = el acorde sigue. <b>[A: Verso]</b> abre una sección. <b>_</b> = compás vacío.</div>
+    </div>
+    <div id="chartFreeCheck">
+      <div id="chartFreeProblems"></div>
+      <div id="chartFreePreview"></div>
     </div>
   </div>
 
@@ -3212,6 +3239,7 @@ let chartEditorMode = 'grid';
 function showChartGridMode(){
   document.getElementById('chartGridBody').classList.remove('hidden');
   document.getElementById('chartTextBody').classList.add('hidden');
+  document.getElementById('chartFreeBody').classList.add('hidden');
   document.getElementById('btnChartModeToggle').textContent = 'Texto';
   chartEditorMode = 'grid';
   updateChartPreview();
@@ -3219,11 +3247,149 @@ function showChartGridMode(){
 function showChartTextMode(){
   closeCellEditBar();
   document.getElementById('chartGridBody').classList.add('hidden');
+  document.getElementById('chartFreeBody').classList.add('hidden');
   document.getElementById('chartTextBody').classList.remove('hidden');
   document.getElementById('btnChartModeToggle').textContent = 'Cuadrícula';
   chartEditorMode = 'text';
   setTimeout(()=>document.getElementById('fChartText').focus(), 60);
 }
+
+/* ---- Modo libre: escribir a mano / teclado sin celdas ----
+   Una línea = un compás. Los acordes separados por espacio son un pulso cada
+   uno; dos o más espacios (o un punto) = el acorde sigue sonando. El texto se
+   convierte en la tabla de acordes de siempre, y lo que no se reconoce queda
+   marcado con sugerencias para corregir. */
+function freeNormToken(t){
+  const m = t.match(/^(.*?)(\((?:1|2)\))?$/);
+  let b = m[1], end = m[2] || '';
+  if(!/^[A-Ga-g]/.test(b)) return t;
+  b = b.replace(/[△▲Δ∆](\d*)/g, (_,d)=>'maj'+(d||'7'))
+       .replace(/ø\d*/g, 'm7b5')
+       .replace(/[°º](\d*)/g, (_,d)=>'dim'+d)
+       .replace(/♯/g,'#').replace(/♭/g,'b').replace(/[ьЬ]/g,'b')
+       .replace(/^([A-Ga-g][#b]?)[-−]/, '$1m')
+       .replace(/\+/g,'aug');
+  b = b.replace(/^[a-g]/, c=>c.toUpperCase()).replace(/\/([a-g])/g, (_,c)=>'/'+c.toUpperCase());
+  return b + end;
+}
+function freeTokenOk(t){
+  if(t === '.' || t === '%' || isMeasureSpecial(t)) return true;
+  const m = t.match(/^([A-G])([#b]?)([^\/]*)(\/([A-G])([#b]?))?$/);
+  if(!m || !isChordToken(t)) return false;
+  return KNOWN_CHORD_QUALITIES.includes(m[3]) || /^(maj|m|M|min|dim|aug|sus|add)?\d*(sus[24]|add\d+|[#b]\d+)*$/.test(m[3]);
+}
+function freeBars(line){
+  // devuelve [{text, toks:[{raw,norm}]}]
+  const out = [];
+  line.split('|').forEach(seg=>{
+    if(!seg.trim()) return;
+    let body = seg.trim(), end = '';
+    const em = body.match(/\((1|2)\)\s*$/);
+    if(em){ end = '('+em[1]+')'; body = body.slice(0, em.index).trim(); }
+    if(body === '_'){ out.push({ text:'' + end, toks:[] }); return; }
+    const toks = [], parts = [];
+    body.split(/( {2,})/).forEach(p=>{
+      if(/^ {2,}$/.test(p)){ for(let i=0;i<p.length-1;i++) parts.push('.'); return; }
+      p.split(/\s+/).filter(Boolean).forEach(raw=>{ if(raw === '_'){ parts.push('.'); return; } const norm = freeNormToken(raw); parts.push(norm); toks.push({ raw, norm }); });
+    });
+    out.push({ text: parts.join(' ') + end, toks });
+  });
+  return out;
+}
+function freeParse(text){
+  const sections = [], map = [], problems = [];
+  let cur = null;
+  text.split('\n').forEach((raw, li)=>{
+    const line = raw.trim(); if(!line) return;
+    const h = line.match(/^\[(.+)\]$/);
+    if(h){ cur = Object.assign({ measures: [] }, parseSectionHeader(h[1])); sections.push(cur); return; }
+    if(!cur){ cur = { label:'A', name:'', repeat:0, measures:[] }; sections.push(cur); }
+    freeBars(line).forEach(b=>{
+      cur.measures.push(parseMeasureToken(b.text));
+      map.push(li);
+      b.toks.forEach(t=>{ if(!freeTokenOk(t.norm)) problems.push({ li, raw:t.raw, norm:t.norm }); });
+    });
+  });
+  return { chart:{ sections }, map, problems };
+}
+function freeTextFromChart(chart){
+  return ((chart && chart.sections) || []).map(s=>{
+    const head = '[' + s.label + (s.name ? ': '+s.name : '') + ((s.repeat||0)>1 ? ' x'+s.repeat : '') + (s.timeSig ? ' '+s.timeSig : '') + ']';
+    return head + '\n' + (s.measures||[]).map(m=> measureToToken(m).trim() || '_').join('\n');
+  }).join('\n\n');
+}
+let freeMap = [];
+function freeRefresh(sync){
+  const ta = document.getElementById('fChartFree');
+  const r = freeParse(ta.value);
+  freeMap = r.map;
+  document.getElementById('chartFreePreview').innerHTML = (r.chart.sections.length ? renderChordChartHtmlPerf(r.chart, 0) : '<div class="hint">Acá aparece cómo la app entiende lo que escribís.</div>');
+  const seen = new Set();
+  document.getElementById('chartFreeProblems').innerHTML = r.problems.filter(p=>{ const k=p.li+'|'+p.raw; if(seen.has(k)) return false; seen.add(k); return true; }).map((p,i)=>{
+    const c = suggestChordCandidates(p.norm).concat(suggestChordCandidates(p.raw)).filter((v,j,a)=>a.indexOf(v)===j).slice(0,4);
+    return `<div class="free-prob" data-li="${p.li}" data-raw="${escapeHtml(p.raw)}">
+      <span>¿Qué es</span> <b>${escapeHtml(p.raw)}</b><span>?</span>
+      ${c.map(x=>`<button type="button" class="btn small" data-fix="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}
+      <button type="button" class="btn small ghost" data-fix="">Quitar</button>
+      <span class="lnk">Línea ${p.li+1} · tocá para ir ahí</span></div>`;
+  }).join('');
+  if(sync){
+    const t = document.getElementById('fChartText');
+    t.value = chartToText(r.chart);
+    t.dispatchEvent(new Event('input'));
+  }
+}
+function freeNormalizeField(){
+  const ta = document.getElementById('fChartFree');
+  const out = ta.value.split('\n').map(l=>{
+    if(/^\s*\[.*\]\s*$/.test(l)) return l;
+    return l.replace(/\S+/g, t=> (t==='|' ? t : freeNormToken(t)));
+  }).join('\n');
+  if(out !== ta.value){ ta.value = out; freeRefresh(true); }
+}
+let freeTimer = null;
+document.getElementById('fChartFree').addEventListener('input', ()=>{
+  clearTimeout(freeTimer); freeTimer = setTimeout(()=>freeRefresh(true), 250);
+});
+document.getElementById('fChartFree').addEventListener('blur', freeNormalizeField);
+function freeGoToLine(li){
+  const ta = document.getElementById('fChartFree');
+  const lines = ta.value.split('\n');
+  let start = 0; for(let i=0;i<li;i++) start += lines[i].length + 1;
+  ta.focus(); ta.setSelectionRange(start, start + (lines[li]||'').length);
+  ta.scrollTop = Math.max(0, li*56 - 120);
+}
+document.getElementById('chartFreeCheck').addEventListener('mousedown', e=>{ if(e.target.closest('[data-fix]')) e.preventDefault(); });
+document.getElementById('chartFreeCheck').addEventListener('click', e=>{
+  const fix = e.target.closest('[data-fix]');
+  const prob = e.target.closest('.free-prob');
+  const ta = document.getElementById('fChartFree');
+  if(fix && prob){
+    const li = Number(prob.dataset.li), raw = prob.dataset.raw, val = fix.dataset.fix;
+    const lines = ta.value.split('\n');
+    lines[li] = lines[li].split(/(\s+)/).map(t=> t===raw ? (val || '') : t).join('').replace(/ {3,}/g,'  ');
+    ta.value = lines.join('\n'); freeRefresh(true); return;
+  }
+  if(prob){ freeGoToLine(Number(prob.dataset.li)); return; }
+  const bar = e.target.closest('.chart-measure-perf');
+  if(bar){
+    const i = Array.from(document.querySelectorAll('#chartFreePreview .chart-measure-perf')).indexOf(bar);
+    if(i >= 0 && freeMap[i] != null) freeGoToLine(freeMap[i]);
+  }
+});
+function showChartFreeMode(){
+  closeCellEditBar();
+  document.getElementById('chartGridBody').classList.add('hidden');
+  document.getElementById('chartTextBody').classList.add('hidden');
+  document.getElementById('chartFreeBody').classList.remove('hidden');
+  document.getElementById('btnChartModeToggle').textContent = 'Cuadrícula';
+  chartEditorMode = 'free';
+  const ta = document.getElementById('fChartFree');
+  ta.value = freeTextFromChart(parseChartText(document.getElementById('fChartText').value));
+  freeRefresh(false);
+  setTimeout(()=>ta.focus(), 60);
+}
+document.getElementById('btnChartFree').addEventListener('click', showChartFreeMode);
 function openChartEditorScreen(){
   document.getElementById('chartEditorSongTitle').textContent =
     document.getElementById('fTitle').value.trim() || 'Nueva canción';
