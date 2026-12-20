@@ -11111,9 +11111,24 @@ const endDraw = e=>{
   }
   snap(); cifSave();
   clearTimeout(LATE); const ri = d.i;
-  LATE = setTimeout(()=>{ renderRowAt(ri); updateInfo(); }, (state.settings && state.settings.cifWait) || 350);   // la lectura espera a que pares de escribir, así el trazo siguiente no se traba
+  LATE = setTimeout(()=>{ replaceTyped(ri); renderRowAt(ri); updateInfo(); }, (state.settings && state.settings.cifWait) || 350);   // la lectura espera a que pares de escribir, así el trazo siguiente no se traba
 };
 let LATE = 0;
+// lo que escribís encima de un acorde ya reconocido lo reemplaza
+function replaceTyped(ri){
+  const row = CIF.rows[ri];
+  if(!row || row.k !== 'row' || !row.typed || !row.typed.ch.length || !row.s.length) return false;
+  const a = analyze(row);
+  const ink = a.chords.filter(c=> !c.typed && !c.isRc && c.text);
+  if(!ink.length) return false;
+  const kill = row.typed.ch.filter(t=>{
+    const w1 = Math.max(t.x1, t.x0 + 46*t.text.length) - t.x0;
+    return ink.some(c=> Math.min(c.x1, t.x0 + w1) - Math.max(c.x0, t.x0) >= 0.3 * Math.min(c.x1 - c.x0, w1));
+  });
+  if(!kill.length) return false;
+  row.typed.ch = row.typed.ch.filter(t=>!kill.includes(t));
+  snap(); cifSave(); return true;
+}
 page.addEventListener('pointerup', endDraw); page.addEventListener('pointercancel', endDraw);
 page.addEventListener('touchstart', e=>{
   const t = e.touches[0];
@@ -11317,7 +11332,7 @@ function openCif(){
   renderAll(); snap();
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v63';
+const CIF_VER = 'v64';
 function closeCif(){ window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
