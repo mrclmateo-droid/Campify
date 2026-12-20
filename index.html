@@ -10580,9 +10580,10 @@ function analyzeRaw(row, inkOnly){
     for(let k=marks.length-1;k>=0;k--) if(cs.has(marks[k])) marks.splice(k,1);
     cas.forEach((c,ci)=>{
       let d = null;
-      if(c.nums.length){ const r = recognizeGlyph(c.nums.map(m=>m.p), 60); d = ((r.list||[]).slice(0,4).map(o=>o.sym).find(y=>/^[1-9]$/.test(y))) || null; }
+      if(c.nums.length){ const r = recognizeGlyph(c.nums.map(m=>m.p), 60); d = ((r.list||[]).slice(0,6).map(o=>o.sym).find(y=>/^[1-3]$/.test(y))) || null; }
       c.num = d || String(ci+1); delete c.nums;
     });
+    cas.forEach((c,ci)=>{ if(ci > 0 && +c.num <= +cas[ci-1].num) c.num = String(+cas[ci-1].num + 1); });
   }
   const hs = marks.filter(s=>s.bb.h > 18).map(s=>s.bb.h);
   const Href = Math.max(30, median(hs) || 55);
@@ -10600,6 +10601,25 @@ function analyzeRaw(row, inkOnly){
     const gk = TPLV + '|' + Math.round(Hmax/4) + '|' + g.st.map(s=>s.k+':'+s.p.length).join('.');
     let r = GC.get(gk); if(!r){ r = recognizeGlyph(g.st.map(s=>s.p), Hmax); GC.set(gk, r); }
     g.sym = r.sym; g.alts = r.alts; g.list = r.list || []; g.root = r.root; g.tall = r.tall;
+    if(g.st.length === 2){
+      const gw = g.x1 - g.x0, gh = g.y1 - g.y0, M = Math.max(gw, gh);
+      const sl = g.st.map(st=>{ const p = st.p, a0 = p[0], z0 = p[p.length-1]; let len = 0; for(let q=1;q<p.length;q++) len += Math.hypot(p[q][0]-p[q-1][0], p[q][1]-p[q-1][1]); const ch = Math.hypot(z0[0]-a0[0], z0[1]-a0[1]) || 1; return { dx:z0[0]-a0[0], dy:z0[1]-a0[1], str: len/ch }; });
+      g.isX = sl.every(o=> o.str < 1.3 && Math.abs(o.dx) >= 0.45*M && Math.abs(o.dy) >= 0.45*M) && (sl[0].dx*sl[0].dy) * (sl[1].dx*sl[1].dy) < 0 && gh < 0.95*Hmax;
+    }
+    if(g.st.length === 1){
+      const st = g.st[0], p = st.p, h = st.bb.h, w = st.bb.w;
+      if(p.length >= 4 && h >= 0.85*Hmax && w < 0.45*h){
+        const a0 = p[0], z0 = p[p.length-1], dy = z0[1] - a0[1], dx = z0[0] - a0[0];
+        if(Math.abs(dy) >= 0.7*h){
+          let ext = 0;
+          p.forEach(q=>{ const lx = a0[0] + (q[1]-a0[1]) * dx / dy, d = q[0] - lx; if(Math.abs(d) > Math.abs(ext)) ext = d; });
+          if(Math.abs(ext) >= 0.12*h){
+            const sym = ext < 0 ? '(' : ')';
+            g.sym = sym; g.list = [{ sym, d:0.15 }].concat(g.list.filter(o=>o.sym !== sym)); g.paren = true;
+          }
+        }
+      }
+    }
   });
   // ---- decodificación por ACORDE: se prueban las lecturas más probables de cada letra y se elige la que forma un acorde válido
   const decodeSeg = (i, j)=>{
@@ -10641,11 +10661,14 @@ function analyzeRaw(row, inkOnly){
   const CH = Href;
   const splitPen = k => 0.9 * Math.max(0, 1 - Math.max(0, gapAt(k)) / (0.4*CH));  // partir donde casi no hay hueco, cuesta
   const joinPen = k => 0.9 * Math.min(1, Math.max(0, gapAt(k)) / (0.4*CH));       // unir a través de un hueco grande, cuesta
+  const barBetween = glyphs.map((g,k)=> k+1 < NG && bars.some(b=>{ const x = (b.bb.x0+b.bb.x1)/2; return x >= g.x1 - 6 && x <= glyphs[k+1].x0 + 6; }));
   const best = new Array(NG+1).fill(null); best[0] = { cost:0, prev:-1 };
   const segCache = {};
   for(let j=1;j<=NG;j++){
     for(let i=Math.max(0, j-MAXL); i<j; i++){
       if(!best[i]) continue;
+      let blocked = false; for(let k=i;k<j-1;k++) if(barBetween[k]){ blocked = true; break; }
+      if(blocked) continue;
       const key = i+'-'+(j-1); const seg = segCache[key] || (segCache[key] = decodeSeg(i, j-1));
       let c = best[i].cost + seg.cost * (j-i) * 0.5 + 0.35;                          // 0.35 = costo base por acorde (evita partir de más)
       for(let k=i;k<j-1;k++) c += joinPen(k);
@@ -10682,9 +10705,9 @@ function analyzeRaw(row, inkOnly){
     bounds.forEach(b=>{ b.n = Math.min(2, b.cnt); });
     bounds.forEach(b=>{
       if(b.n < 2) return;
-      const c = chords.find(c=> !c.typed && c.gl.length && c.gl.length <= 2 && c.x0 >= b.xe - 5 && c.x0 <= b.xe + 130 && !c.ok);
+      const c = chords.find(c=> !c.typed && c.gl.length && c.gl.length <= 2 && c.x0 >= b.xe - 5 && c.x0 <= b.xe + 130 && (!c.ok || (c.gl.length === 2 && c.gl[0].isX)));
       if(!c) return;
-      const g = c.gl[c.gl.length-1], d = (g.list||[]).slice(0,4).map(o=>o.sym).find(y=>/^[2-9]$/.test(y));
+      const g = c.gl[c.gl.length-1], d = (g.list||[]).slice(0,6).map(o=>o.sym).find(y=>/^[2-9]$/.test(y));
       if(d){ b.rc = +d; b.rcChord = c; c.isRc = true; c.text = 'x' + d; c.ok = true; c.rc = +d; }
     });
   }
@@ -11211,7 +11234,7 @@ function openCif(){
   renderAll(); snap();
 }
 function applyCifFont(){ $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v58';
+const CIF_VER = 'v59';
 function closeCif(){ $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 $('btnCloseCif').addEventListener('click', ()=>{ execPend(); cifSave(); closeCif(); });
