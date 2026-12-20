@@ -10540,7 +10540,7 @@ function glyphsToChord(glyphs){
   return freeNormToken(out);
 }
 function analyze(row, inkOnly){
-  const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s), k: s.id != null ? s.id : 'i'+i }));
+  const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s), k: s.id != null ? s.id : 'i'+i })).filter(s=>!s.pend);
   const bars = [], dots = [], marks = [];
   const cand = strokes.filter(s=> s.bb.h >= RH*0.6 && s.bb.w < s.bb.h*0.35);
   const others = strokes.filter(s=> !cand.includes(s));
@@ -10694,7 +10694,7 @@ function ensureRows(){
 }
 const pathOf = s=>{
   if(s.p.length === 1) return `<circle cx="${s.p[0][0]}" cy="${s.p[0][1]}" r="3" fill="currentColor"/>`;
-  return `<path d="M${s.p.map(q=>q[0]+' '+q[1]).join(' L')}" fill="none" stroke="currentColor" stroke-width="${s.w||3.4}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<path d="M${s.p.map(q=>q[0]+' '+q[1]).join(' L')}" fill="none" stroke="${s.pend?'#d33':'currentColor'}"${s.pend?' stroke-dasharray="7 6" opacity=".65"':''} stroke-width="${s.w||3.4}" stroke-linecap="round" stroke-linejoin="round"/>`;
 };
 function labelsHtml(row){
   const a = analyze(row);
@@ -10758,6 +10758,11 @@ page.addEventListener('pointerdown', e=>{
   const svg = e.target.closest('.cif-svg'); if(!svg || !accepts(e)) return;
   const i = +svg.parentElement.dataset.i, row = CIF.rows[i];
   e.preventDefault(); try{ svg.setPointerCapture(e.pointerId); }catch(_){}
+  if(PEND){
+    const pt = toU(svg, e), bb = bbox(PEND.sc);
+    if(i === PEND.i && pt[0] >= bb.x0-12 && pt[0] <= bb.x1+12 && pt[1] >= bb.y0-12 && pt[1] <= bb.y1+12) execPend();
+    else cancelPend(true);
+  }
   const erasing = TOOL === 'erase' || e.button === 5 || (e.buttons & 32);
   if(erasing){ DRAW = { i, svg, erase:true, changed: eraseAt(row, toU(svg,e)) }; if(DRAW.changed) renderRowAt(i); return; }
   const w = e.pointerType === 'pen' && e.pressure ? +(3 + e.pressure*1.6).toFixed(1) : 3.6;
@@ -10785,12 +10790,13 @@ function isScribble(p){
     else if((dir === 1 && x > ext) || (dir === -1 && x < ext)) ext = x;
   });
   let len = 0; for(let k=1;k<p.length;k++) len += Math.hypot(p[k][0]-p[k-1][0], p[k][1]-p[k-1][1]);
-  return rev >= 4 && len > 2.5 * (x1 - x0);
+  return rev >= 5 && len > 3 * (x1 - x0);
 }
-function scratchOut(row, sc){
+function scratchOut(row, sc, dry){
   const bb = bbox(sc), pad = 6;
   const X0 = bb.x0 - pad, X1 = bb.x1 + pad, Y0 = bb.y0 - pad, Y1 = bb.y1 + pad;
   let n = 0;
+  const keepS = row.s.slice(), keepT = row.typed ? { ch:row.typed.ch.slice(), bars:row.typed.bars.slice() } : null;
   row.s = row.s.filter(st=>{
     if(st === sc) return false;
     const b = bbox(st);
@@ -10809,7 +10815,20 @@ function scratchOut(row, sc){
     });
     row.typed.bars = row.typed.bars.filter(b=>{ const hit = b.x >= X0 && b.x <= X1; if(hit) n++; return !hit; });
   }
+  if(dry){ row.s = keepS; if(keepT) row.typed = keepT; }
   return n;
+}
+let PEND = null;
+function execPend(){
+  if(!PEND) return; const P = PEND; PEND = null; clearTimeout(P.timer);
+  const row = CIF.rows[P.i]; if(!row || !row.s.includes(P.sc)) return;
+  const n = scratchOut(row, P.sc);
+  row.s = row.s.filter(st=>st !== P.sc);
+  snap(); cifSave(); renderRowAt(P.i); updateInfo(); toast(n ? 'Borrado' : 'Nada para borrar');
+}
+function cancelPend(keepInk){
+  if(!PEND) return; const P = PEND; PEND = null; clearTimeout(P.timer);
+  P.sc.pend = false; if(keepInk){ snap(); cifSave(); } renderRowAt(P.i);
 }
 const endDraw = e=>{
   const d = DRAW; if(!d) return; DRAW = null;
@@ -10817,10 +10836,10 @@ const endDraw = e=>{
   if(d.erase && !d.changed) return;
   if(!d.erase){
     const row = CIF.rows[d.i], sc = d.s;
-    if(isScribble(sc.p)){
-      const n = scratchOut(row, sc);
-      row.s = row.s.filter(st=>st !== sc);
-      snap(); cifSave(); renderRowAt(d.i); updateInfo(); if(n) toast('Borrado');
+    if(isScribble(sc.p) && scratchOut(row, sc, true) > 0){
+      cancelPend(true);
+      sc.pend = true; PEND = { i:d.i, sc, timer:setTimeout(()=>execPend(), 1800) };
+      renderRowAt(d.i);
       return;
     }
     const b = bbox(sc);
@@ -10981,7 +11000,7 @@ function openCif(){
 }
 function closeCif(){ $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
-$('btnCloseCif').addEventListener('click', ()=>{ cifSave(); closeCif(); });
+$('btnCloseCif').addEventListener('click', ()=>{ execPend(); cifSave(); closeCif(); });
 $('btnCifUndo').addEventListener('click', ()=>{ if(SI > 0){ SI--; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
 $('btnCifRedo').addEventListener('click', ()=>{ if(SI < STACK.length-1){ SI++; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
 $('btnCifLine').addEventListener('click', ()=>{ CIF.rows.push({ k:'row', s:[] }); snap(); cifSave(); renderAll(); $('cifPageWrap').scrollTop = 1e6; });
@@ -11036,6 +11055,7 @@ function commitSheet(){
   return n;
 }
 $('btnCifApply').addEventListener('click', ()=>{
+  cancelPend(true);
   const n = commitSheet();
   if(n){ snap(); cifSave(); renderAll(); }
   const chart = buildChart(CIF);
