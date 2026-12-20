@@ -1608,11 +1608,11 @@ body.stage-mode .present-play{display:none !important;}
 <div id="cifScreen" class="hidden">
   <div class="chart-editor-bar">
     <button class="btn icon ghost" id="btnCloseCif" title="Volver"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-    <div style="flex:1; min-width:0;">
-      <div style="font-size:15px; font-weight:650; white-space:nowrap;">Cifrados <span id="cifVer" style="font-size:10px; font-weight:500; color:var(--text-dim);"></span></div>
-      <div style="font-size:12px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><span id="cifSong"></span> · <span id="cifInfo"></span></div>
+    <div style="flex:0 1 240px; min-width:130px;">
+      <div id="cifSong" style="font-size:16px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+      <div style="font-size:12px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Cifrado · <span id="cifInfo"></span> <span id="cifVer" style="font-size:10px;"></span></div>
     </div>
-    <div style="display:flex; gap:8px; overflow-x:auto; flex:none;">
+    <div style="display:flex; gap:8px; overflow-x:auto; flex:1 1 0; min-width:0;">
       <button class="btn small" id="btnCifUndo" disabled>↶</button>
       <button class="btn small" id="btnCifRedo" disabled>↷</button>
       <button class="btn small" id="btnCifErase" title="Borrador">🧽</button>
@@ -10921,10 +10921,23 @@ function relayoutRow(row, ts){
 let UIDN = 0; const uid = ()=> Date.now().toString(36) + (UIDN++).toString(36);
 const $ = id => document.getElementById(id);
 function cifSave(){ if(SONG){ SONG.cif = CIF; saveState(); } }
+let AUTO_OK = false, AUTOT = 0, READY = false;
+function scheduleAuto(){ if(!READY || !AUTO_OK) return; clearTimeout(AUTOT); AUTOT = setTimeout(autoSync, 1200); }
+function autoSync(){
+  if(DRAW || $('cifScreen').classList.contains('hidden')){ if(DRAW) scheduleAuto(); return; }
+  let chart; try{ chart = buildChart(CIF); }catch(e){ return; }
+  if(!chart.sections.length) return;
+  const txt = chartToText(chart); if(txt.includes('?')) return;
+  const t = $('fChartText');
+  let cur = ''; try{ cur = chartToText(parseChartText(t.value || '')); }catch(e){}
+  if(cur === chartToText(parseChartText(txt))) return;
+  t.value = txt; t.dispatchEvent(new Event('input'));
+  window.__cifLast = txt; CIF.sig = chartToText(parseChartText(txt)); cifSave();
+}
 function snap(){
   const s = JSON.stringify(CIF.rows);
   if(STACK[SI] === s) return;
-  STACK = STACK.slice(0, SI+1); STACK.push(s); if(STACK.length > 60) STACK.shift(); SI = STACK.length-1; undoBtns();
+  STACK = STACK.slice(0, SI+1); STACK.push(s); if(STACK.length > 60) STACK.shift(); SI = STACK.length-1; undoBtns(); scheduleAuto();
 }
 function undoBtns(){ $('btnCifUndo').disabled = SI <= 0; $('btnCifRedo').disabled = SI >= STACK.length-1; }
 function ensureRows(){
@@ -11339,10 +11352,18 @@ function openCif(){
   applyCifFont();
   $('cifSong').textContent = ((document.getElementById('fTitle').value || '').trim() || 'Nueva canción'); $('cifVer').textContent = CIF_VER;
   renderAll(); snap();
+  READY = false; AUTO_OK = false;
+  try{
+    const norm2 = t=>chartToText(parseChartText(t));
+    const base = chartTxt ? norm2(chartTxt) : '';
+    const hasInk = CIF.rows.some(r=>r.s && r.s.length);
+    AUTO_OK = !chartTxt ? true : (CIF.sig === base && !hasInk) || chartToText(buildChart(CIF)) === base;
+  }catch(e){ AUTO_OK = false; }
+  READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v66';
-function closeCif(){ window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
+const CIF_VER = 'v67';
+function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
   execPend(); cancelPend(true);
