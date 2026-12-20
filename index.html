@@ -1568,6 +1568,7 @@ body.stage-mode .present-play{display:none !important;}
           <button type="button" class="btn small" id="btnCellEnd1">1.</button>
           <button type="button" class="btn small" id="btnCellEnd2">2.</button>
         </div>
+        <button type="button" class="btn small" id="btnCellFrom">▶ Desde acá</button>
         <select id="cellJump" class="btn small" style="max-width:130px;"><option value="">Salto…</option><option>Segno</option><option>Coda</option><option>Fine</option><option>Al Coda</option><option>D.C.</option><option>D.C. al Fine</option><option>D.C. al Coda</option><option>D.S.</option><option>D.S. al Fine</option><option>D.S. al Coda</option></select>
         <button type="button" class="btn small danger" id="btnCellDelete">Eliminar compás</button>
       </div>
@@ -5169,6 +5170,13 @@ function commitCellEdit(){
     updateChartPreview(); // re-renders the grid, which naturally removes the injected inputs too
   }
 }
+document.addEventListener('click', e=>{
+  if(!e.target.closest || !e.target.closest('#btnCellFrom') || !cellEditCtx) return;
+  const ch = parseChartText(document.getElementById('fChartText').value);
+  let f = 0; for(let i=0; i<cellEditCtx.sectionIdx; i++) f += ch.sections[i].measures.length;
+  f += cellEditCtx.measureIdx;
+  commitCellEdit(); window.__cifOnly = null; window.__playFromNow(f);
+});
 function closeCellEditBar(){
   if(cellEditCtx) commitCellEdit();
   document.getElementById('cellEditDock').classList.add('hidden');
@@ -10284,6 +10292,16 @@ async function start(){
   const c = cfg(), bpm = curBpm(src), spb = 60/bpm;
   const tl = buildTimeline(src.chart, src.semis);
   if(!tl.measures.length){ toast('La tabla no tiene compases para tocar'); return; }
+  if(window.__playFrom != null){
+    const from = window.__playFrom; window.__playFrom = null;
+    let k = tl.measures.findIndex(m=>m.flat === from); if(k < 0) k = tl.measures.findIndex(m=>m.flat >= from);
+    if(k > 0){
+      const off = tl.measures[k].start;
+      tl.measures = tl.measures.slice(k).map(m=>Object.assign({}, m, { start:m.start - off }));
+      tl.events = tl.events.filter(e=>e.m >= k).map(e=>Object.assign({}, e, { t:e.t - off, m:e.m - k }));
+      tl.total -= off;
+    }
+  }
   const notes = genNotes(tl, bpm, c);
   const g = makeGraph(ctx); PL.g = g;
   const countBeats = c.countIn ? tl.measures[0].beats : 0;
@@ -10324,6 +10342,7 @@ async function start(){
   tick();
 }
 function toggle(){ if(PL.playing) stop(); else start(); }
+window.__playFromNow = flat=>{ if(PL.playing) stop(); window.__playFrom = flat; start(); };
 
 /* ---- MIDI ---- */
 function vlq(n){ const b=[n & 0x7f]; while((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; }
@@ -11277,6 +11296,7 @@ function openFixSheet(ri, key){
     <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">${chips.map(x=>`<button type="button" class="btn small" data-add="${x}">${x}</button>`).join('')}</div>
     ${sugg.length?`<div class="hint">¿Quisiste decir?</div><div style="display:flex; gap:6px; margin-bottom:8px;">${sugg.map(x=>`<button type="button" class="btn small" data-set="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`:''}
     <button type="button" class="btn small" id="cifFixListen" style="margin-bottom:10px;">▶ Escuchar este compás</button>
+    <button type="button" class="btn small" id="cifFixFrom" style="margin-bottom:10px;">▶ Tocar desde este compás</button>
     <button type="button" class="btn small" id="cifFixJump" style="margin-bottom:10px;">𝄋 Marca de salto (D.C., D.S., Coda…)</button>
     <div class="sheet-actions">
       <button class="btn danger" id="cifFixDel">Borrar</button>
@@ -11292,6 +11312,10 @@ function openFixSheet(ri, key){
     const txt = iv ? barText(inB, iv, beats) : c.text;
     window.__cifOnly = { sections:[{ label:'A', name:'', repeat:0, timeSig:sec.ts || '', measures:[{ text:txt, ending:null }, { text:txt, ending:null }] }] };
     closeSheet(); const b = document.getElementById('btnChartPlay'); b.click();
+  });
+  $('cifFixFrom').addEventListener('click', ()=>{
+    const cx = (c.x0 + c.x1) / 2, iv = a.intervals.find(v=> cx >= v.x0 && cx < v.x1);
+    if(iv) playFromIv(ri, iv.x0); else toast('Poné el acorde dentro de un compás');
   });
   $('cifFixJump').addEventListener('click', ()=>{
     const cx = (c.x0 + c.x1) / 2, iv = a.intervals.find(v=> cx >= v.x0 && cx < v.x1);
@@ -11320,6 +11344,16 @@ function openFixSheet(ri, key){
   });
   setTimeout(()=>inp.focus(), 80);
 }
+function cifFlatOf(ri, x0){
+  window.__cifOnly = null; buildChart(CIF);
+  const map = window.__cifMap || [];
+  return map.findIndex(p=> p && p[0] === ri && Math.abs(p[1] - x0) <= 14);
+}
+function playFromIv(ri, x0){
+  const f = cifFlatOf(ri, x0);
+  if(f < 0){ toast('Escribí un acorde en ese compás para poder tocarlo'); return; }
+  closeSheet(); window.__playFromNow(f);
+}
 function nextSecLabel(){
   let last = 'A'; try{ const ch = buildChart(CIF).sections; if(ch.length) last = (ch[ch.length-1].label || 'A').toString(); }catch(e){}
   const c = last.charCodeAt(0); return (c >= 65 && c < 90) ? String.fromCharCode(c+1) : 'A';
@@ -11342,6 +11376,7 @@ function openBarSheet(ri, idx){
     <div class="hint">Repetir lo anterior (doble raya)</div>
     <div style="display:flex; gap:8px; margin:8px 0 12px;">${btn(2,'×2')}${btn(3,'×3')}${btn(4,'×4')}${btn(5,'×5')}</div>
     ${bar.n > 1 ? '<button class="btn ghost" data-v="del" style="width:100%; margin-bottom:12px;">Dejar raya simple</button>' : ''}
+    <button class="btn" id="cifBarFrom" style="width:100%; margin-bottom:12px;">▶ Tocar desde el compás que sigue</button>
     <div class="hint">Sección</div>
     <div style="display:flex; gap:8px; margin:8px 0 12px; flex-wrap:wrap;">
       <button class="btn" id="cifBarSec" style="flex:1;">${mark ? 'Editar la sección que empieza acá' : 'Empezar una sección acá'}</button>
@@ -11355,6 +11390,7 @@ function openBarSheet(ri, idx){
     if(v === 'del'){ bar.n = 1; delete bar.rc; } else { bar.n = 2; bar.rc = +v > 2 ? +v : 0; }
     done();
   }));
+  $('cifBarFrom').addEventListener('click', ()=>playFromIv(ri, bar.x));
   $('cifBarSec').addEventListener('click', ()=>{
     closeSheet();
     openSecForm(mark || { label:nextSecLabel(), name:'', ts:'', rep:0 }, v=>{
@@ -11534,7 +11570,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v72';
+const CIF_VER = 'v73';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
