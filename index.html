@@ -9859,7 +9859,6 @@ function buildTimeline(chart, semis){
     if(jumped){
       if(j === 'Fine' && mode === 'fine') break;
       if(j === 'Al Coda' && mode === 'coda'){ const c = firstOf('Coda'); if(c >= 0){ i = c - 1; mode = 'done'; continue; } }
-      if(/^D\.[CS]\./.test(j) && !/al Fine$/.test(j)) break;   // D.C./D.S. simple: termina al llegar de nuevo; "al Fine" sigue hasta el Fine
     } else if(/^D\.[CS]\./.test(j) && st.p >= st.reps){        // el salto se hace recién en la última vuelta de su repetición
       const target = /^D\.C/.test(j) ? 0 : firstOf('Segno');
       if(target < 0 && /^D\.S/.test(j)) continue;
@@ -11619,7 +11618,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v77';
+const CIF_VER = 'v78';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
