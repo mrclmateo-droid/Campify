@@ -11619,7 +11619,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v76';
+const CIF_VER = 'v77';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
@@ -11648,10 +11648,28 @@ $('btnCifLine').addEventListener('click', ()=>{ CIF.rows.push({ k:'row', s:[] })
 $('btnCifSec').addEventListener('click', ()=>openSecSheet(null));
 $('btnCifErase').addEventListener('click', ()=>{ TOOL = TOOL === 'erase' ? 'pen' : 'erase'; $('btnCifErase').classList.toggle('primary', TOOL==='erase'); });
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado']];
+  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
-  document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{ closeSheet(); $(b.dataset.more).click(); }));
+  document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
+    closeSheet();
+    if(b.dataset.more === '@order'){
+      window.__cifOnly = null; const ch = window.__cifChart(), tl = window.__buildTimeline(ch, 0);
+      const segs = []; let cur = null, lastSi = -1;
+      tl.measures.forEach(m=>{
+        const sc = ch.sections[m.si], nm = (sc.label || '?') + (sc.name ? ' ' + sc.name : '');
+        if(cur && cur.si === m.si && m.mi === cur.b + 1) cur.b = m.mi;
+        else { cur = { si:m.si, nm, a:m.mi, b:m.mi, back: m.si < lastSi, n:1 }; segs.push(cur); }
+        lastSi = m.si;
+      });
+      const parts = [];
+      segs.forEach(g=>{ const l = parts[parts.length-1]; if(l && l.si === g.si && l.a === g.a && l.b === g.b && !g.back){ l.n++; } else parts.push(g); });
+      openSheetHtml('<h2>Orden en que toca</h2><div style="line-height:1.9; margin:10px 0; font-size:15px;">' + parts.map((p,k)=> (p.back && k ? '<br><b>↩ vuelve al principio</b> ' : (k ? ' → ' : '')) + '<span style="white-space:nowrap">' + escapeHtml(p.nm) + (p.n > 1 ? ' ×' + p.n : '') + ' <small>(compás ' + (p.a+1) + (p.b > p.a ? '–' + (p.b+1) : '') + ')</small></span>').join('') + '</div><div class="hint">' + tl.measures.length + ' compases en total.</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
+      $('sheetCancel').addEventListener('click', closeSheet);
+      return;
+    }
+    $(b.dataset.more).click();
+  }));
 });
 $('btnCifFinger').addEventListener('click', ()=>{ FINGER = !FINGER; $('btnCifFinger').classList.toggle('primary', FINGER); $('cifPage').classList.toggle('finger', FINGER); });
 $('btnCifTrain').addEventListener('click', openTrain);
