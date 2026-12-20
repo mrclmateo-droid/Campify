@@ -1506,8 +1506,8 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small play-set-btn" id="btnChartPlaySet" title="Ajustes de sonido">🎚</button>
       <button class="btn small" id="btnChartUndo" title="Deshacer" disabled>↶</button>
       <button class="btn small" id="btnChartRedo" title="Rehacer" disabled>↷</button>
-      <button class="btn small" id="btnChartCif" title="Escribir los acordes a mano con el lápiz y que la app los reconozca">✍️ Cifrados</button>
-      <button class="btn small" id="btnChartFree" title="Escribir libre con el lápiz: una línea por compás">✍️ Libre</button>
+      <button class="btn small" id="btnChartCif" title="Escribir los acordes a mano con el lápiz y que la app los reconozca">✍️ Hoja</button>
+      <button class="btn small hidden" id="btnChartFree" title="Escribir libre con el lápiz: una línea por compás">✍️ Libre</button>
       <button class="btn small" id="btnChartModeToggle" title="Escribir como texto">Texto</button>
       <button class="btn small" id="btnGenerateChart" title="Generar desde la letra">Desde la letra</button>
       <button class="btn small" id="btnGenerateFromAudio" title="Escuchar el audio adjunto y marcar dónde cambia cada acorde" disabled>Desde audio</button>
@@ -1621,6 +1621,10 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small" id="btnCifCas" title="Casillas 1. / 2.: lo que escribas en la franja de arriba nunca se lee como acorde">⌐ Casilla</button>
       <button class="btn small" id="btnCifFont" title="Cambiar la letra: manuscrita o clásica">Aa</button>
       <button class="btn small" id="btnCifPlaySet" title="Ajustes del reproductor">⚙</button>
+      <button class="btn small" id="btnCifCopy" title="Copiar la línea anterior en la siguiente vacía">⧉ Línea anterior</button>
+      <button class="btn small primary" id="btnCifModeHoja" title="Estás en la hoja">Hoja</button>
+      <button class="btn small" id="btnCifModeTabla" title="Ver y editar como tabla de compases">Tabla</button>
+      <button class="btn small" id="btnCifModeTexto" title="Ver y editar como texto">Texto</button>
       <button class="btn small" id="btnCifKeys" title="Escribir con teclado y menú de acordes">⌨️ Teclado</button>
       <button class="btn small" id="btnCifPlay">▶</button>
       <button class="btn small primary" id="btnCifApply">Pasar a la tabla</button>
@@ -11278,9 +11282,28 @@ function openCif(){
   renderAll(); snap();
 }
 function applyCifFont(){ $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v60';
+const CIF_VER = 'v61';
 function closeCif(){ $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
+function cifGoMode(m){
+  execPend(); cancelPend(true);
+  const n = commitSheet(); if(n){ snap(); }
+  const chart = buildChart(CIF);
+  const txt = chart.sections.length ? chartToText(chart) : '';
+  if(txt && !txt.includes('?')){ const t = $('fChartText'); t.value = txt; t.dispatchEvent(new Event('input')); window.__cifLast = txt; CIF.sig = chartToText(parseChartText(txt)); }
+  cifSave(); closeCif();
+  if(m === 'texto') showChartTextMode(); else showChartGridMode();
+}
+$('btnCifModeTabla').addEventListener('click', ()=>cifGoMode('tabla'));
+$('btnCifModeTexto').addEventListener('click', ()=>cifGoMode('texto'));
+$('btnCifCopy').addEventListener('click', ()=>{
+  let src = -1; for(let i=CIF.rows.length-1;i>=0;i--){ const r = CIF.rows[i]; if(r.k === 'row' && (r.s.length || (r.typed && r.typed.ch.length))){ src = i; break; } }
+  if(src < 0){ toast('No hay una línea para copiar'); return; }
+  const cp = JSON.parse(JSON.stringify(CIF.rows[src])); (cp.s||[]).forEach(st=>{ st.id = uid(); });
+  let at = CIF.rows.findIndex((r,i)=> i > src && r.k === 'row' && !r.s.length && !(r.typed && r.typed.ch.length));
+  if(at < 0){ CIF.rows.push(cp); } else CIF.rows[at] = cp;
+  snap(); cifSave(); renderAll(); toast('Línea copiada');
+});
 $('btnCloseCif').addEventListener('click', ()=>{ execPend(); cifSave(); closeCif(); });
 $('btnCifUndo').addEventListener('click', ()=>{ if(SI > 0){ SI--; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
 $('btnCifRedo').addEventListener('click', ()=>{ if(SI < STACK.length-1){ SI++; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
