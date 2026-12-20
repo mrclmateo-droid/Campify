@@ -902,6 +902,9 @@ body.stage-mode .present-play{display:none !important;}
 .cif-end{position:absolute; top:5%; font:400 3.6cqw/1 var(--cif-font); color:#14161a; border-left:2px solid #14161a; border-top:2px solid #14161a; padding:.2em .5em .2em .3em; pointer-events:none;}
 .cif-ext{font-size:.58em; position:relative; top:-.5em; margin-left:.04em; font-weight:500;}
 .cif-tbar{position:absolute; top:14%; bottom:14%; border-left:2px solid #14161a; pointer-events:none;}
+.cif-strip{display:none; position:absolute; left:0; right:0; top:0; height:25.5%; background:rgba(224,160,60,.16); border-bottom:1px dashed rgba(180,120,30,.6); pointer-events:none;}
+#cifScreen.cas-on .cif-strip{display:block;}
+#btnCifCas.on{background:#e0a03c; color:#14161a;}
 .cif-rc{position:absolute; top:8%; font:700 3.4cqw/1 var(--cif-font); color:#14161a; pointer-events:none;}
 .cif-end{box-sizing:border-box;}
 .cif-tbar.dbl{width:5px; border-right:2px solid #14161a;}
@@ -1615,6 +1618,7 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small" id="btnCifLine">＋ Línea</button>
       <button class="btn small" id="btnCifSec">＋ Sección</button>
       <button class="btn small" id="btnCifTrain">Mi letra</button>
+      <button class="btn small" id="btnCifCas" title="Casillas 1. / 2.: lo que escribas en la franja de arriba nunca se lee como acorde">⌐ Casilla</button>
       <button class="btn small" id="btnCifFont" title="Cambiar la letra: manuscrita o clásica">Aa</button>
       <button class="btn small" id="btnCifPlaySet" title="Ajustes del reproductor">⚙</button>
       <button class="btn small" id="btnCifKeys" title="Escribir con teclado y menú de acordes">⌨️ Teclado</button>
@@ -10561,6 +10565,8 @@ function analyze(row, inkOnly){
 function analyzeRaw(row, inkOnly){
   const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s), k: s.id != null ? s.id : 'i'+i })).filter(s=>!s.pend);
   const bars = [], dots = [], marks = [];
+  const annot = strokes.filter(s=>s.ann);
+  for(let k=strokes.length-1;k>=0;k--) if(strokes[k].ann) strokes.splice(k,1);
   const cand = strokes.filter(s=> s.bb.h >= RH*0.6 && s.bb.w < s.bb.h*0.35);
   const others = strokes.filter(s=> !cand.includes(s) && !(s.bb.w >= 100 && s.bb.h <= 0.3*s.bb.w && (s.bb.y0+s.bb.y1)/2 < 72));   // la línea de una casilla no anula las rayas que toca
   strokes.forEach(s=>{
@@ -10569,6 +10575,18 @@ function analyzeRaw(row, inkOnly){
     if(isBar) bars.push(s); else marks.push(s);
   });
   const cas = [];
+  if(annot.length){
+    const lines = annot.filter(s=> s.bb.w >= 60 && s.bb.w >= 1.2*s.bb.h), used = new Set(lines);
+    lines.sort((a,b)=>a.bb.x0-b.bb.x0).forEach(l=> cas.push({ x0:l.bb.x0, x1:l.bb.x1, y1:l.bb.y1, ids:[l.i], nums:[] }));
+    const rest = annot.filter(s=>!used.has(s)).sort((a,b)=>a.bb.x0-b.bb.x0);
+    rest.forEach(m=>{
+      const c = cas.find(c=> m.bb.x0 >= c.x0 - 30 && m.bb.x1 <= c.x1 + 80);
+      if(c){ c.nums.push(m); c.ids.push(m.i); return; }
+      const g = cas.find(c=> c.pt && m.bb.x0 - c.px1 < 40);
+      if(g){ g.nums.push(m); g.ids.push(m.i); g.px1 = m.bb.x1; g.x1 = m.bb.x1; return; }
+      cas.push({ x0:m.bb.x0, x1:m.bb.x1, y1:m.bb.y1, ids:[m.i], nums:[m], pt:true, px1:m.bb.x1 });
+    });
+  }
   { const flat = marks.filter(s=> s.bb.w >= 100 && s.bb.h <= 0.3*s.bb.w && (s.bb.y0+s.bb.y1)/2 < 72);
     const cs = new Set(flat);
     flat.sort((a,b)=>a.bb.x0-b.bb.x0).forEach(l=> cas.push({ x0:l.bb.x0, x1:l.bb.x1, y1:l.bb.y1, ids:[l.i], nums:[] }));
@@ -10578,9 +10596,10 @@ function analyzeRaw(row, inkOnly){
       if(c){ c.nums.push(m); c.ids.push(m.i); cs.add(m); }
     });
     for(let k=marks.length-1;k>=0;k--) if(cs.has(marks[k])) marks.splice(k,1);
+    cas.sort((a,b)=>a.x0-b.x0);
     cas.forEach((c,ci)=>{
       let d = null;
-      if(c.nums.length){ const r = recognizeGlyph(c.nums.map(m=>m.p), 60); d = ((r.list||[]).slice(0,6).map(o=>o.sym).find(y=>/^[1-3]$/.test(y))) || null; }
+      if(c.nums.length){ const r = recognizeGlyph(c.nums.map(m=>m.p), 60); const o = (r.list||[]).slice(0,6).find(o=>/^[1-3]$/.test(o.sym)); d = (o && o.d <= 1.0) ? o.sym : null; }
       c.num = d || String(ci+1); delete c.nums;
     });
     cas.forEach((c,ci)=>{ if(ci > 0 && +c.num <= +cas[ci-1].num) c.num = String(+cas[ci-1].num + 1); });
@@ -10740,6 +10759,10 @@ function barText(chordsIn, iv, beats){
   while(toks.length < tot) toks.push('.');
   return toks.join(' ');
 }
+function casCovers(c, iv){
+  if(c.pt){ const cx = (c.x0 + c.x1) / 2; return cx >= iv.x0 && cx < iv.x1; }
+  const mid = (iv.x0 + iv.x1) / 2; return mid >= c.x0 - 12 && mid <= c.x1 + 12;
+}
 function endOf(list, iv){
   const mid = (iv.x0 + iv.x1) / 2, bw = iv.x1 - iv.x0;
   return (list || []).find(e=> mid >= e.x - 8 && mid <= e.x + (e.w || bw + 8)) || null;
@@ -10756,7 +10779,7 @@ function buildChart(cif){
       const inB = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && c.text && !c.isRc; });
       if(!inB.length) return;
       const mid = (iv.x0 + iv.x1) / 2;
-      const cs = a.cas.find(c=> mid >= c.x0 - 12 && mid <= c.x1 + 12);
+      const cs = a.cas.find(c=> casCovers(c, iv));
       const em = cs ? { t: cs.num } : endOf(r.typed && r.typed.end, iv);
       sec.L.push({ text: barText(inB, iv, beats), ending: em ? String(em.t).replace('.','') : null,
         open: !!(iv.b0 && iv.b0.n >= 2), close: (iv.b1 && iv.b1.n >= 2) ? (iv.b1.rc || 2) : 0 });
@@ -10788,6 +10811,7 @@ window.__cifChordOk = cifChordOk;
 window.__cifA = i=>{ const a = analyze(CIF.rows[i]); return JSON.stringify({ iv:a.intervals.map(v=>[Math.round(v.x0),Math.round(v.x1),v.b0&&v.b0.n,v.b1&&v.b1.n]), cas:a.cas, bounds:a.bounds.map(b=>[Math.round(b.x),b.n,b.rc]), ch:a.chords.map(c=>[c.text,Math.round(c.x0)]) }); };
 
 /* ---- estado ---- */
+const CAS_STRIP = 46; let CAS_ON = false;
 let CIF = { rows:[] }, SONG = null, STACK = [], SI = -1, TOOL = 'pen', FINGER = false, DRAW = null;
 function chartSlotsOf(m, ts){
   const q = timeSigSlots(ts || '4/4'), r = measureToSlots(m, 0, q.quarterSlots, q.eighthSlots);
@@ -10888,7 +10912,7 @@ function labelsHtml(row){
   const a = analyze(row);
   const lastClosed = a.intervals.length ? a.intervals[a.intervals.length-1].x1 : 0;
   const te = (row.typed && row.typed.end ? row.typed.end : []).map(e=>`<span class="cif-end" style="left:${e.x/10}%${e.w?`; width:${e.w/10}%`:''}">${escapeHtml(e.t)}</span>`).join('');
-  const tb = te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.rc>2?`<span class="cif-rc" style="left:${(b.x+16)/10}%">×${b.rc}</span>`:''}`).join('');
+  const tb = te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>2?`<span class="cif-rc" style="left:${(b.x+16)/10}%">×${b.rc}</span>`:''}`).join('');
   return tb + a.chords.map(c=>{
     if(c.typed){
       const nx = Math.min(1000, ...a.chords.filter(o=>o !== c && o.x0 > c.x0 + 4).map(o=>o.x0), ...a.bxs.filter(x=>x > c.x0 + 8));
@@ -10904,7 +10928,7 @@ function rowHtml(r, i){
     return `<div class="cif-sec" data-i="${i}"><span class="cif-badge">${escapeHtml(r.label||'A')}</span><b>${escapeHtml(r.name||'')}</b>${r.ts?`<span class="cif-ts">${escapeHtml(r.ts)}</span>`:''}${r.rep>1?`<span class="cif-ts"><b>×${r.rep}</b></span>`:''}<span class="cif-sec-x" data-del="${i}">✕</span></div>`;
   }
   return `<div class="cif-row" data-i="${i}">
-    <svg class="cif-svg" viewBox="0 0 ${W} ${RH}" preserveAspectRatio="none">${r.s.map(pathOf).join('')}</svg>
+    <div class="cif-strip"></div><svg class="cif-svg" viewBox="0 0 ${W} ${RH}" preserveAspectRatio="none">${r.s.map(pathOf).join('')}</svg>
     <div class="cif-labs">${labelsHtml(r)}</div>
     <span class="cif-row-x" data-delrow="${i}">✕</span></div>`;
 }
@@ -10960,6 +10984,7 @@ page.addEventListener('pointerdown', e=>{
   if(erasing){ DRAW = { i, svg, erase:true, changed: eraseAt(row, toU(svg,e)) }; if(DRAW.changed) renderRowAt(i); return; }
   const w = e.pointerType === 'pen' && e.pressure ? +(3 + e.pressure*1.6).toFixed(1) : 3.6;
   DRAW = { i, svg, t0: Date.now(), s:{ w, id: uid(), p:[toU(svg,e)] } };
+  if(CAS_ON && DRAW.s.p[0][1] < CAS_STRIP) DRAW.s.ann = 1;
   { const NS = 'http://www.w3.org/2000/svg', pe = document.createElementNS(NS, 'path'), p0 = DRAW.s.p[0];
     pe.setAttribute('fill','none'); pe.setAttribute('stroke','currentColor'); pe.setAttribute('stroke-width', w); pe.setAttribute('stroke-linecap','round'); pe.setAttribute('stroke-linejoin','round');
     DRAW.dstr = 'M' + p0[0] + ' ' + p0[1] + ' L' + p0[0] + ' ' + (p0[1]+0.01); pe.setAttribute('d', DRAW.dstr); svg.appendChild(pe); DRAW.pe = pe; }
@@ -11041,6 +11066,11 @@ const endDraw = e=>{
     const b = bbox(sc);
     if(sc.p.length <= 4 && b.w < 8 && b.h < 8 && Date.now() - d.t0 < 400 && row.typed){
       const px = (b.x0+b.x1)/2, py = (b.y0+b.y1)/2;
+      const T0 = row.typed;
+      const ei = (T0.end||[]).findIndex(e=> px >= e.x-8 && px <= e.x + (e.w||60) && py < 44);
+      if(ei >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openMarkSheet(d.i, 'end', ei); return; }
+      const bi = (T0.bars||[]).findIndex(b=> b.n > 1 && Math.abs(px - (b.x+4)) < 16 && py >= 40);
+      if(bi >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openMarkSheet(d.i, 'bar', bi); return; }
       const ti = row.typed.ch.findIndex(t=> px >= t.x0-6 && px <= Math.max(t.x1, t.x0+46*t.text.length)+6 && py >= 30 && py <= 150);
       if(ti >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openFixSheet(d.i, 't'+ti); return; }
     }
@@ -11130,6 +11160,20 @@ function openFixSheet(ri, key){
     closeSheet(); snap(); cifSave(); renderAll();
   });
   setTimeout(()=>inp.focus(), 80);
+}
+function openMarkSheet(ri, kind, idx){
+  const row = CIF.rows[ri], T = row.typed;
+  const btn = (v,l)=>`<button class="btn" data-v="${v}" style="flex:1; font-size:20px; padding:14px 0;">${l}</button>`;
+  openSheetHtml(kind === 'end'
+    ? `<h2>Casilla</h2><div style="display:flex; gap:8px; margin:12px 0;">${btn(1,'1.')}${btn(2,'2.')}${btn(3,'3.')}</div><div class="sheet-actions"><button class="btn ghost" data-v="del" style="flex:1;">Quitar casilla</button><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button></div>`
+    : `<h2>Doble raya: repetir</h2><div style="display:flex; gap:8px; margin:12px 0;">${btn(2,'×2')}${btn(3,'×3')}${btn(4,'×4')}${btn(5,'×5')}</div><div class="sheet-actions"><button class="btn ghost" data-v="del" style="flex:1;">Dejar raya simple</button><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button></div>`);
+  $('sheetCancel').addEventListener('click', closeSheet);
+  document.querySelectorAll('#sheetBody [data-v], .sheet [data-v]').forEach(b=> b.addEventListener('click', ()=>{
+    const v = b.dataset.v;
+    if(kind === 'end'){ if(v === 'del') T.end.splice(idx,1); else T.end[idx].t = v + '.'; }
+    else { if(v === 'del'){ T.bars[idx].n = 1; delete T.bars[idx].rc; } else T.bars[idx].rc = +v; }
+    closeSheet(); snap(); cifSave(); renderRowAt(ri); updateInfo();
+  }));
 }
 function openSecSheet(i){
   const r = i != null ? CIF.rows[i] : { label:'', name:'', ts:'' };
@@ -11234,7 +11278,7 @@ function openCif(){
   renderAll(); snap();
 }
 function applyCifFont(){ $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v59';
+const CIF_VER = 'v60';
 function closeCif(){ $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 $('btnCloseCif').addEventListener('click', ()=>{ execPend(); cifSave(); closeCif(); });
@@ -11246,6 +11290,7 @@ $('btnCifErase').addEventListener('click', ()=>{ TOOL = TOOL === 'erase' ? 'pen'
 $('btnCifFinger').addEventListener('click', ()=>{ FINGER = !FINGER; $('btnCifFinger').classList.toggle('primary', FINGER); $('cifPage').classList.toggle('finger', FINGER); });
 $('btnCifTrain').addEventListener('click', openTrain);
 $('cifTrainHint').addEventListener('click', openTrain);
+$('btnCifCas').addEventListener('click', ()=>{ CAS_ON = !CAS_ON; $('btnCifCas').classList.toggle('on', CAS_ON); $('cifScreen').classList.toggle('cas-on', CAS_ON); toast(CAS_ON ? 'Casillas: escribí la línea y el número en la franja de arriba' : 'Casillas apagadas'); });
 $('btnCifFont').addEventListener('click', ()=>{ state.settings = state.settings || {}; state.settings.cifFont = state.settings.cifFont === 'clasica' ? 'hand' : 'clasica'; saveState(); applyCifFont(); renderAll(); toast(state.settings.cifFont === 'clasica' ? 'Letra clásica' : 'Letra manuscrita'); });
 $('btnCifPlaySet').addEventListener('click', ()=>{ const b = document.querySelector('.play-set-btn'); if(b) b.click(); });
 $('btnCifKeys').addEventListener('click', ()=>{ cifSave(); closeCif(); showChartFreeMode(); });
@@ -11279,7 +11324,7 @@ function commitSheet(){
     });
     const openHas = a.chords.some(c=> !c.isRc && (c.x0+c.x1)/2 >= prevEnd);
     a.cas.forEach(cz=>{
-      const cov = ivs.filter(iv=>{ const mid = (iv.x0+iv.x1)/2; return mid >= cz.x0 - 12 && mid <= cz.x1 + 12; });
+      const cov = ivs.filter(iv=> casCovers(cz, iv));
       if(cov.length && cov.every(iv=>iv.st === 'done')){
         row.typed = row.typed || { ch:[], bars:[] }; row.typed.end = row.typed.end || [];
         const x0 = Math.round(Math.min(...cov.map(iv=>iv.x0)) + 6), x1 = Math.round(Math.max(...cov.map(iv=>iv.x1)) - 8);
