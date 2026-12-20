@@ -11332,7 +11332,7 @@ function openCif(){
   renderAll(); snap();
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v64';
+const CIF_VER = 'v65';
 function closeCif(){ window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
@@ -11376,9 +11376,11 @@ function commitSheet(){
   CIF.rows.forEach(row=>{
     if(row.k !== 'row' || !row.s.length) return;
     const a = analyze(row, true);
-    const bl = a.barList.slice();
+    const tb = [];
+    ((row.typed && row.typed.bars) || []).forEach(b=>{ tb.push({ x:b.x, i:null }); if(b.n > 1) tb.push({ x:b.x + 8, i:null }); });
+    const bl = a.barList.concat(tb).sort((p,q)=>p.x-q.x);
     const groups = [];
-    bl.forEach(b=>{ const g = groups[groups.length-1]; if(g && b.x - g.xs[g.xs.length-1] < 40){ g.xs.push(b.x); g.ids.push(b.i); } else groups.push({ xs:[b.x], ids:[b.i] }); });
+    bl.forEach(b=>{ const g = groups[groups.length-1]; if(g && b.x - g.xs[g.xs.length-1] < 40){ g.xs.push(b.x); if(b.i != null) g.ids.push(b.i); } else groups.push({ xs:[b.x], ids: b.i != null ? [b.i] : [] }); });
     const ivs = []; let prevEnd = 0, prevG = null;
     groups.forEach(g=>{
       if(g.xs[0] - prevEnd >= 40) ivs.push({ x0:prevEnd, x1:g.xs[0], left:prevG, right:g, st:'none' });
@@ -11441,7 +11443,9 @@ $('btnCifApply').addEventListener('click', ()=>{
     window.__cifLast = txt; CIF.sig = chartToText(parseChartText(txt)); cifSave(); toast('Pasado a la tabla · podés seguir escribiendo');
   };
   const cur = ($('fChartText').value || '').trim();
-  if(cur && cur !== window.__cifLast) confirmSheet('Pasar a la tabla', 'Esto reemplaza la tabla de acordes actual por lo que escribiste acá. ¿Seguir?', apply, 'Reemplazar');
+  let same = cur === (window.__cifLast || '').trim();
+  if(!same && CIF.sig){ try{ same = chartToText(parseChartText(cur)) === CIF.sig; }catch(e){} }
+  if(cur && !same) confirmSheet('Pasar a la tabla', 'Esto reemplaza la tabla de acordes actual por lo que escribiste acá. ¿Seguir?', apply, 'Reemplazar');
   else apply();
 });
 })();
