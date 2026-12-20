@@ -1619,6 +1619,7 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small" id="btnCifSec">＋ Sección</button>
       <button class="btn small" id="btnCifTrain">Mi letra</button>
       <button class="btn small" id="btnCifCas" title="Casillas 1. / 2.: lo que escribas en la franja de arriba nunca se lee como acorde">⌐ Casilla</button>
+      <button class="btn small" id="btnCifWait" title="Cuánto espera antes de leer lo que escribiste">⏱</button>
       <button class="btn small" id="btnCifFont" title="Cambiar la letra: manuscrita o clásica">Aa</button>
       <button class="btn small" id="btnCifPlaySet" title="Ajustes del reproductor">⚙</button>
       <button class="btn small" id="btnCifCopy" title="Copiar la línea anterior en la siguiente vacía">⧉ Línea anterior</button>
@@ -10618,6 +10619,16 @@ function analyzeRaw(row, inkOnly){
     if(g && (Math.min(s.bb.x1, g.x1) - Math.max(s.bb.x0, g.x0)) >= Math.max(0, 0.5 * Math.min(s.bb.w, g.x1 - g.x0) - 0.01)){ g.st.push(s); g.x1 = Math.max(g.x1, s.bb.x1); g.y0 = Math.min(g.y0, s.bb.y0); g.y1 = Math.max(g.y1, s.bb.y1); }
     else glyphs.push({ st:[s], x0:s.bb.x0, x1:s.bb.x1, y0:s.bb.y0, y1:s.bb.y1 });
   });
+  const pcts = [];
+  for(let k=glyphs.length-1;k>=0;k--){
+    const g = glyphs[k]; if(g.st.length !== 3) continue;
+    const w = g.x1 - g.x0, h = g.y1 - g.y0; if(h < 30 || w < 18) continue;
+    const slash = g.st.filter(st=>{ const p = st.p, a0 = p[0], z0 = p[p.length-1], dx = z0[0]-a0[0], dy = z0[1]-a0[1]; let len = 0; for(let q=1;q<p.length;q++) len += Math.hypot(p[q][0]-p[q-1][0], p[q][1]-p[q-1][1]); return Math.abs(dx) >= 0.35*w && Math.abs(dy) >= 0.6*h && len/Math.max(1,Math.hypot(dx,dy)) < 1.3 && dx*dy < 0; });
+    const small = g.st.filter(st=> st.bb.w < 0.55*w && st.bb.h < 0.5*h);
+    if(slash.length !== 1 || small.length !== 2) continue;
+    const cs = small.map(st=>[(st.bb.x0+st.bb.x1)/2 - (g.x0+g.x1)/2, (st.bb.y0+st.bb.y1)/2 - (g.y0+g.y1)/2]).sort((a,b)=>a[0]-b[0]);
+    if(cs[0][1] < 0 && cs[1][1] > 0){ pcts.push(g); glyphs.splice(k,1); }
+  }
   const Hmax = Math.max(40, ...glyphs.map(g=>g.y1-g.y0));
   if(GC.size > 1500) GC.clear();
   glyphs.forEach(g=>{
@@ -10655,9 +10666,9 @@ function analyzeRaw(row, inkOnly){
       if(one){ if(!L.some(o=>o.sym==='j')) L.push({ sym:'j', d:one.d+0.3 }); if(!L.some(o=>o.sym==='7')) L.push({ sym:'7', d:one.d+0.4 }); }   // el 1 suelto casi siempre es la j o un 7 sin rayita
       return L;
     });
-    let best = null;
+    let best = null; const leafs = [];
     const rec = (k, acc, cost, syms)=>{
-      if(best && cost >= best.cost) return;
+      if(best && cost >= best.cost + 1.2) return;
       if(k === n){
         const txt = glyphsToChord(syms.map(x=>({ sym:x })));
         if(txt && !txt.includes('?') && cifChordOk(txt)){
@@ -10665,6 +10676,7 @@ function analyzeRaw(row, inkOnly){
           const common = ['', 'm', '7', 'maj7', 'm7', 'sus4', 'sus2', 'dim', 'aug', '6', '9', 'add9', 'm6', '5', 'dim7', 'm9', 'maj9', '7sus4', 'm7b5'];
           const ext = /^(?:maj|m)?(?:6|7|9|11|13)(?:\(?[#b](?:5|9|11|13)\)?)*$/.test(q) || /^(?:maj|m)?(?:7|9|11|13)(?:sus[24])$/.test(q);
           const c2 = cost + (common.includes(q) ? 0 : ext ? 0.25 : 1.2) * n * 0.4;
+          leafs.push({ txt, c2 });
           if(!best || c2 < best.cost) best = { cost:c2, txt, syms: syms.slice() };
         }
         return;
@@ -10676,7 +10688,7 @@ function analyzeRaw(row, inkOnly){
       });
     };
     rec(0, 0, 0, []);
-    if(best) return { cost: best.cost / n, txt: best.txt, ok:true };
+    if(best){ const seen = new Set([best.txt]), alts = []; leafs.sort((a,b)=>a.c2-b.c2).forEach(l=>{ if(alts.length < 3 && !seen.has(l.txt)){ seen.add(l.txt); alts.push(l.txt); } }); return { cost: best.cost / n, txt: best.txt, ok:true, alts }; }
     return { cost: 4.5, txt: '?', ok:false };
   };
   const NG = glyphs.length, MAXL = 7;
@@ -10711,11 +10723,12 @@ function analyzeRaw(row, inkOnly){
   chords.forEach(c=>{
     c.key = c.gl.map(g=>g.st.map(s=>s.k).join('.')).join('_');
     const fx = row.fx && row.fx[c.key];
-    c.auto = c.dec ? c.dec.txt : '?';
+    c.auto = c.dec ? c.dec.txt : '?'; c.alts = (c.dec && c.dec.alts) || [];
     c.text = fx != null ? fx : c.auto;
     c.ok = c.text && !c.text.includes('?') && cifChordOk(c.text);
     c.fixed = fx != null;
   });
+  pcts.forEach((g,pi)=>{ chords.push({ gl:[g], x0:g.x0, x1:g.x1, y0:g.y0, y1:g.y1, key:'p'+g.st.map(s=>s.k).join('.'), text:'%', auto:'%', ok:true, fixed:false }); });
   const T = (!inkOnly && row.typed) ? row.typed : { ch:[], bars:[] };
   T.ch.forEach((t,ti)=>{ chords.push({ gl:[], x0:t.x0, x1:t.x1, y0:40, y1:140, key:'t'+ti, text:t.text, auto:t.text, ok:true, fixed:true, typed:true, ref:t }); });
   chords.sort((a,b)=>a.x0-b.x0);
@@ -10810,7 +10823,7 @@ function buildChart(cif){
   });
   return { sections };
 }
-window.__cifChart = ()=> buildChart(CIF);
+window.__cifChart = ()=> window.__cifOnly || buildChart(CIF);
 window.__cifChordOk = cifChordOk;
 window.__cifA = i=>{ const a = analyze(CIF.rows[i]); return JSON.stringify({ iv:a.intervals.map(v=>[Math.round(v.x0),Math.round(v.x1),v.b0&&v.b0.n,v.b1&&v.b1.n]), cas:a.cas, bounds:a.bounds.map(b=>[Math.round(b.x),b.n,b.rc]), ch:a.chords.map(c=>[c.text,Math.round(c.x0)]) }); };
 
@@ -10858,6 +10871,7 @@ function cifFromChart(chart){
   });
   return { rows, sig: chartToText(chart) };
 }
+function secOfRow(ri){ for(let i=ri; i>=0; i--) if(CIF.rows[i] && CIF.rows[i].k === 'sec') return CIF.rows[i]; return { ts:'' }; }
 function tsOfRow(ri){
   for(let i=ri; i>=0; i--) if(CIF.rows[i] && CIF.rows[i].k === 'sec') return CIF.rows[i].ts || '4/4';
   return '4/4';
@@ -11085,7 +11099,7 @@ const endDraw = e=>{
   }
   snap(); cifSave();
   clearTimeout(LATE); const ri = d.i;
-  LATE = setTimeout(()=>{ renderRowAt(ri); updateInfo(); }, 350);   // la lectura espera a que pares de escribir, así el trazo siguiente no se traba
+  LATE = setTimeout(()=>{ renderRowAt(ri); updateInfo(); }, (state.settings && state.settings.cifWait) || 350);   // la lectura espera a que pares de escribir, así el trazo siguiente no se traba
 };
 let LATE = 0;
 page.addEventListener('pointerup', endDraw); page.addEventListener('pointercancel', endDraw);
@@ -11129,12 +11143,13 @@ function symbolsOf(text){
 function openFixSheet(ri, key){
   const row = CIF.rows[ri]; const a = analyze(row);
   const c = a.chords.find(x=>x.key === key); if(!c) return;
-  const sugg = suggestChordCandidates(c.text.replace(/[()]/g,'')).slice(0,4);
+  const sugg = [...new Set([...(c.alts||[]).filter(x=>cifChordOk(x)), ...suggestChordCandidates(c.text.replace(/[()]/g,''))])].filter(x=>x !== c.text).slice(0,5);
   const chips = ['A','B','C','D','E','F','G','#','b','m','7','maj7','sus4','dim','/','9','6','add9'];
   openSheetHtml(`<h2>¿Qué acorde es?</h2><div class="hint" style="margin-bottom:8px;">Decile qué escribiste: así aprende tu letra y la próxima vez lo reconoce solo.</div>
     <div class="field"><input type="text" id="cifFixIn" value="${escapeHtml(c.text==='?'?'':c.text)}" autocapitalize="off" autocorrect="off" spellcheck="false" style="font-size:26px;"></div>
     <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">${chips.map(x=>`<button type="button" class="btn small" data-add="${x}">${x}</button>`).join('')}</div>
     ${sugg.length?`<div class="hint">¿Quisiste decir?</div><div style="display:flex; gap:6px; margin-bottom:8px;">${sugg.map(x=>`<button type="button" class="btn small" data-set="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`:''}
+    <button type="button" class="btn small" id="cifFixListen" style="margin-bottom:10px;">▶ Escuchar este compás</button>
     <div class="sheet-actions">
       <button class="btn danger" id="cifFixDel">Borrar</button>
       <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
@@ -11142,6 +11157,14 @@ function openFixSheet(ri, key){
   const inp = $('cifFixIn');
   document.querySelectorAll('#sheetBody [data-add]').forEach(b=> b.addEventListener('click', ()=>{ inp.value += b.dataset.add; inp.focus(); }));
   document.querySelectorAll('#sheetBody [data-set]').forEach(b=> b.addEventListener('click', ()=>{ inp.value = b.dataset.set; }));
+  $('cifFixListen').addEventListener('click', ()=>{
+    const cx = (c.x0 + c.x1) / 2, iv = a.intervals.find(v=> cx >= v.x0 && cx < v.x1);
+    const inB = iv ? a.chords.filter(o=>{ const m = (o.x0+o.x1)/2; return m >= iv.x0 && m < iv.x1 && o.text && !o.isRc; }) : [c];
+    const sec = secOfRow(ri); const beats = timeSigSlots(sec.ts || '4/4').quarterSlots;
+    const txt = iv ? barText(inB, iv, beats) : c.text;
+    window.__cifOnly = { sections:[{ label:'A', name:'', repeat:0, timeSig:sec.ts || '', measures:[{ text:txt, ending:null }, { text:txt, ending:null }] }] };
+    closeSheet(); const b = document.getElementById('btnChartPlay'); b.click();
+  });
   $('sheetCancel').addEventListener('click', closeSheet);
   $('cifFixDel').addEventListener('click', ()=>{
     if(c.typed){ row.typed.ch = row.typed.ch.filter(t=>t !== c.ref); closeSheet(); snap(); cifSave(); renderAll(); return; }
@@ -11281,9 +11304,9 @@ function openCif(){
   $('cifSong').textContent = ((document.getElementById('fTitle').value || '').trim() || 'Nueva canción'); $('cifVer').textContent = CIF_VER;
   renderAll(); snap();
 }
-function applyCifFont(){ $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v61';
-function closeCif(){ $('cifScreen').classList.add('hidden'); }
+function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
+const CIF_VER = 'v62';
+function closeCif(){ window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
   execPend(); cancelPend(true);
@@ -11314,10 +11337,12 @@ $('btnCifFinger').addEventListener('click', ()=>{ FINGER = !FINGER; $('btnCifFin
 $('btnCifTrain').addEventListener('click', openTrain);
 $('cifTrainHint').addEventListener('click', openTrain);
 $('btnCifCas').addEventListener('click', ()=>{ CAS_ON = !CAS_ON; $('btnCifCas').classList.toggle('on', CAS_ON); $('cifScreen').classList.toggle('cas-on', CAS_ON); toast(CAS_ON ? 'Casillas: escribí la línea y el número en la franja de arriba' : 'Casillas apagadas'); });
+function waitLabel(){ const w = (state.settings && state.settings.cifWait) || 350; $('btnCifWait').textContent = '⏱ ' + (w/1000).toFixed(1).replace('.0','') + 's'; }
+$('btnCifWait').addEventListener('click', ()=>{ state.settings = state.settings || {}; const o = [350, 500, 800, 1200], c = state.settings.cifWait || 350; state.settings.cifWait = o[(o.indexOf(c)+1) % o.length]; saveState(); waitLabel(); toast('Lee ' + (state.settings.cifWait/1000) + ' s después de que dejás de escribir'); });
 $('btnCifFont').addEventListener('click', ()=>{ state.settings = state.settings || {}; state.settings.cifFont = state.settings.cifFont === 'clasica' ? 'hand' : 'clasica'; saveState(); applyCifFont(); renderAll(); toast(state.settings.cifFont === 'clasica' ? 'Letra clásica' : 'Letra manuscrita'); });
 $('btnCifPlaySet').addEventListener('click', ()=>{ const b = document.querySelector('.play-set-btn'); if(b) b.click(); });
 $('btnCifKeys').addEventListener('click', ()=>{ cifSave(); closeCif(); showChartFreeMode(); });
-$('btnCifPlay').addEventListener('click', ()=>{ cifSave(); const b = document.getElementById('btnChartPlay'); b.click(); });
+$('btnCifPlay').addEventListener('click', ()=>{ window.__cifOnly = null; cifSave(); const b = document.getElementById('btnChartPlay'); b.click(); });
 /* ---- pasar a la tabla: la tinta reconocida se reemplaza por acordes grandes en la misma hoja ---- */
 function commitSheet(){
   let n = 0;
