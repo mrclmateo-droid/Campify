@@ -902,7 +902,9 @@ body.stage-mode .present-play{display:none !important;}
 .cif-end{position:absolute; top:5%; font:400 3.6cqw/1 var(--cif-font); color:#14161a; border-left:2px solid #14161a; border-top:2px solid #14161a; padding:.2em .5em .2em .3em; pointer-events:none;}
 .cif-ext{font-size:.58em; position:relative; top:-.5em; margin-left:.04em; font-weight:500;}
 .cif-tbar{position:absolute; top:14%; bottom:14%; border-left:2px solid #14161a; pointer-events:none;}
-.cif-tbar.dbl{width:3px; border-right:2px solid #14161a;}
+.cif-rc{position:absolute; top:8%; font:700 3.4cqw/1 var(--cif-font); color:#14161a; pointer-events:none;}
+.cif-end{box-sizing:border-box;}
+.cif-tbar.dbl{width:5px; border-right:2px solid #14161a;}
 #cifHelp{padding:8px 14px calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--bg-elev); font-size:12px;}
 #cifTrainHint{padding:8px 14px; background:color-mix(in srgb, var(--accent) 14%, transparent); cursor:pointer;}
 #cifTrainSvg{flex:none; width:min(96vw,900px); aspect-ratio:2/1; margin:0 auto; background:#f7f5ef; color:#14161a; border-radius:12px; touch-action:none; cursor:crosshair;}
@@ -10531,7 +10533,7 @@ function addTemplate(sym, strokes){
 /* ---- análisis de una línea de tinta ---- */
 const bbox = s=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; s.p.forEach(q=>{ x0=Math.min(x0,q[0]); y0=Math.min(y0,q[1]); x1=Math.max(x1,q[0]); y1=Math.max(y1,q[1]); }); return { x0, y0, x1, y1, w:x1-x0, h:y1-y0 }; };
 const median = a=>{ const b = a.slice().sort((x,y)=>x-y); return b.length ? b[Math.floor(b.length/2)] : 0; };
-const CIF_Q = /^(?:maj|M|min|m|dim|aug|sus[24]?|add|°|ø|∆|\+|-)?(?:5|69|6|7|9|11|13)?(?:sus[24]?|add(?:2|4|9|11|13)|[#b](?:5|9|11|13)|\+5|\((?:[#b]?(?:5|9|11|13|b?9)|add(?:9|11|13))(?:,?[#b]?(?:5|9|11|13))*\))*$/;
+const CIF_Q = /^(?:maj|M|min|m|dim|aug|sus[24]?|add|°|ø|∆|\+|-)?(?:2|5|69|6|7|9|11|13)?(?:sus[24]?|add(?:2|4|9|11|13)|[#b](?:5|9|11|13)|\+5|\((?:[#b]?(?:5|9|11|13|b?9)|add(?:9|11|13))(?:,?[#b]?(?:5|9|11|13))*\))*$/;
 function cifChordOk(t){
   if(!t || !freeTokenOk(t.replace(/[()]/g,''))) return false;
   const m = t.match(/^([A-G])([#b]?)([^\/]*)(\/([A-G])([#b]?))?$/);
@@ -10560,12 +10562,28 @@ function analyzeRaw(row, inkOnly){
   const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s), k: s.id != null ? s.id : 'i'+i })).filter(s=>!s.pend);
   const bars = [], dots = [], marks = [];
   const cand = strokes.filter(s=> s.bb.h >= RH*0.6 && s.bb.w < s.bb.h*0.35);
-  const others = strokes.filter(s=> !cand.includes(s));
+  const others = strokes.filter(s=> !cand.includes(s) && !(s.bb.w >= 100 && s.bb.h <= 0.3*s.bb.w && (s.bb.y0+s.bb.y1)/2 < 72));   // la línea de una casilla no anula las rayas que toca
   strokes.forEach(s=>{
     // una raya vertical es raya de compás sólo si no hay otro trazo (letra) cruzándola en horizontal: la barra de la D, la F o el # no cuentan
     const isBar = cand.includes(s) && !others.some(o=> Math.max(o.bb.w, o.bb.h) >= 30 && o.bb.x1 >= s.bb.x0 - 4 && o.bb.x0 <= s.bb.x1 + 4);   // un puntito o una colita junto a la raya no la anulan
     if(isBar) bars.push(s); else marks.push(s);
   });
+  const cas = [];
+  { const flat = marks.filter(s=> s.bb.w >= 100 && s.bb.h <= 0.3*s.bb.w && (s.bb.y0+s.bb.y1)/2 < 72);
+    const cs = new Set(flat);
+    flat.sort((a,b)=>a.bb.x0-b.bb.x0).forEach(l=> cas.push({ x0:l.bb.x0, x1:l.bb.x1, y1:l.bb.y1, ids:[l.i], nums:[] }));
+    if(cas.length) marks.forEach(m=>{
+      if(cs.has(m) || m.bb.h > 62 || m.bb.w > 70) return;
+      const c = cas.find(c=> m.bb.x0 >= c.x0-14 && m.bb.x1 <= c.x1+60 && m.bb.y1 <= c.y1+22 && (m.bb.y0+m.bb.y1)/2 <= c.y1+4);
+      if(c){ c.nums.push(m); c.ids.push(m.i); cs.add(m); }
+    });
+    for(let k=marks.length-1;k>=0;k--) if(cs.has(marks[k])) marks.splice(k,1);
+    cas.forEach((c,ci)=>{
+      let d = null;
+      if(c.nums.length){ const r = recognizeGlyph(c.nums.map(m=>m.p), 60); d = ((r.list||[]).slice(0,4).map(o=>o.sym).find(y=>/^[1-9]$/.test(y))) || null; }
+      c.num = d || String(ci+1); delete c.nums;
+    });
+  }
   const hs = marks.filter(s=>s.bb.h > 18).map(s=>s.bb.h);
   const Href = Math.max(30, median(hs) || 55);
   const glyphStrokes = marks.filter(s=> !(s.bb.w < Href*0.22 && s.bb.h < Href*0.22 && s.p.length < 6)); // sin puntos sueltos
@@ -10658,10 +10676,23 @@ function analyzeRaw(row, inkOnly){
   const barList = bars.map(s=>({ i:s.i, x:(s.bb.x0+s.bb.x1)/2 })).sort((a,b)=>a.x-b.x);
   const bxs = bars.map(s=>(s.bb.x0+s.bb.x1)/2).concat(...T.bars.map(b=> b.n>1 ? [b.x, b.x+8] : [b.x])).sort((a,b)=>a-b);
   const dotXs = marks.filter(s=>!glyphStrokes.includes(s)).map(s=>(s.bb.x0+s.bb.x1)/2);
+  const bounds = [];
+  { const ents = bars.map(st=>({ x:(st.bb.x0+st.bb.x1)/2 })).concat(...T.bars.map(b=> b.n>1 ? [{ x:b.x, rc:b.rc }, { x:b.x+8, rc:b.rc }] : [{ x:b.x }])).sort((a,b)=>a.x-b.x);
+    ents.forEach(e=>{ const g = bounds[bounds.length-1]; if(g && e.x - g.xe < 40){ g.xe = e.x; g.cnt++; if(e.rc) g.rc = e.rc; } else bounds.push({ x:e.x, xe:e.x, cnt:1, rc:e.rc || 0 }); });
+    bounds.forEach(b=>{ b.n = Math.min(2, b.cnt); });
+    bounds.forEach(b=>{
+      if(b.n < 2) return;
+      const c = chords.find(c=> !c.typed && c.gl.length && c.gl.length <= 2 && c.x0 >= b.xe - 5 && c.x0 <= b.xe + 130 && !c.ok);
+      if(!c) return;
+      const g = c.gl[c.gl.length-1], d = (g.list||[]).slice(0,4).map(o=>o.sym).find(y=>/^[2-9]$/.test(y));
+      if(d){ b.rc = +d; b.rcChord = c; c.isRc = true; c.text = 'x' + d; c.ok = true; c.rc = +d; }
+    });
+  }
   const intervals = []; let start = 0;
   bxs.forEach(x=>{ if(x - start < 40){ start = x; return; } intervals.push({ x0:start, x1:x }); start = x; });
+  intervals.forEach(iv=>{ iv.b1 = bounds.find(b=> Math.abs(b.x - iv.x1) < 1.5) || null; iv.b0 = bounds.find(b=> Math.abs(b.xe - iv.x0) < 1.5) || null; });
   const open = { x0:start, x1:W };
-  return { chords, intervals, open, bxs, dotXs, Href, barIdx: bars.map(s=>s.i), barList };
+  return { chords, intervals, open, bxs, dotXs, Href, barIdx: bars.map(s=>s.i), barList, bounds, cas };
 }
 function barText(chordsIn, iv, beats){
   if(!chordsIn.length) return '';
@@ -10669,9 +10700,10 @@ function barText(chordsIn, iv, beats){
   const slots = new Array(tot).fill(null), pos = [];
   const ord = chordsIn.map((c,i)=>({c,i})).sort((a,b)=>a.c.x0-b.c.x0);
   let prev = -1; const nn = ord.length;
+  const base0 = Math.min(...chordsIn.map(c=>c.x0)), org = (chordsIn.length === 1 || base0 - iv.x0 < 0.4*(iv.x1 - iv.x0)) ? base0 : iv.x0;
   ord.forEach((o,k)=>{
     const c = o.c;
-    let sl = (c.typed && c.ref && c.ref.sl != null) ? c.ref.sl : Math.floor(((c.x0 - iv.x0) / Math.max(1, iv.x1 - iv.x0)) * tot);
+    let sl = (c.typed && c.ref && c.ref.sl != null) ? c.ref.sl : Math.round(((c.x0 - org) / Math.max(1, iv.x1 - org)) * tot);
     sl = Math.max(sl, prev+1); sl = Math.min(sl, tot - (nn-k)); sl = Math.max(sl, prev+1, 0);
     if(sl >= tot) sl = tot-1;
     slots[sl] = c.text.replace(/[()]/g,''); pos[o.i] = sl; prev = sl;
@@ -10685,24 +10717,52 @@ function barText(chordsIn, iv, beats){
   while(toks.length < tot) toks.push('.');
   return toks.join(' ');
 }
+function endOf(list, iv){
+  const mid = (iv.x0 + iv.x1) / 2, bw = iv.x1 - iv.x0;
+  return (list || []).find(e=> mid >= e.x - 8 && mid <= e.x + (e.w || bw + 8)) || null;
+}
 function buildChart(cif){
-  const sections = []; let cur = null;
+  const secs = []; let sec = null;
+  const mk = (label, name, rep, ts)=>{ sec = { label, name, rep, ts, L:[] }; secs.push(sec); };
   (cif.rows || []).forEach(r=>{
-    if(r.k === 'sec'){ cur = { label:r.label||'A', name:r.name||'', repeat:r.rep||0, timeSig:r.ts||'', measures:[] }; sections.push(cur); return; }
-    if(!cur){ cur = { label:'A', name:'', repeat:0, timeSig:'', measures:[] }; sections.push(cur); }
-    const beats = timeSigSlots(cur.timeSig || '4/4').quarterSlots;
+    if(r.k === 'sec'){ mk(r.label||'A', r.name||'', r.rep||0, r.ts||''); return; }
+    if(!sec) mk('A', '', 0, '');
+    const beats = timeSigSlots(sec.ts || '4/4').quarterSlots;
     const a = analyze(r);
     a.intervals.forEach(iv=>{
-      const inB = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && c.text; });
+      const inB = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && c.text && !c.isRc; });
       if(!inB.length) return;
-      const em = r.typed && r.typed.end ? r.typed.end.find(e=> e.x >= iv.x0 && e.x < iv.x1) : null;
-      cur.measures.push({ text: barText(inB, iv, beats), ending: em ? em.t.replace('.','') : null });
+      const mid = (iv.x0 + iv.x1) / 2;
+      const cs = a.cas.find(c=> mid >= c.x0 - 12 && mid <= c.x1 + 12);
+      const em = cs ? { t: cs.num } : endOf(r.typed && r.typed.end, iv);
+      sec.L.push({ text: barText(inB, iv, beats), ending: em ? String(em.t).replace('.','') : null,
+        open: !!(iv.b0 && iv.b0.n >= 2), close: (iv.b1 && iv.b1.n >= 2) ? (iv.b1.rc || 2) : 0 });
     });
   });
-  return { sections: sections.filter(s=>s.measures.length) };
+  const sections = [];
+  secs.forEach(sc=>{
+    const L = sc.L; if(!L.length) return;
+    const chunks = []; let cur = [], afterClose = false;
+    const push = rep=>{ if(cur.length) chunks.push({ measures:cur, repeat:rep }); cur = []; };
+    for(let i=0; i<L.length; i++){
+      const m = L[i];
+      if(m.open && cur.length && !afterClose) push(0);
+      afterClose = false;
+      cur.push({ text:m.text, ending:m.ending });
+      if(m.close){
+        if(m.ending) while(L[i+1] && L[i+1].ending){ i++; cur.push({ text:L[i].text, ending:L[i].ending }); }
+        push(m.close); afterClose = true;
+      }
+    }
+    push(0);
+    if(chunks.length === 1 && !chunks[0].repeat) chunks[0].repeat = sc.rep;
+    chunks.forEach((c,ci)=> sections.push({ label:sc.label, name: ci ? '' : sc.name, repeat:c.repeat || 0, timeSig:sc.ts, measures:c.measures }));
+  });
+  return { sections };
 }
 window.__cifChart = ()=> buildChart(CIF);
 window.__cifChordOk = cifChordOk;
+window.__cifA = i=>{ const a = analyze(CIF.rows[i]); return JSON.stringify({ iv:a.intervals.map(v=>[Math.round(v.x0),Math.round(v.x1),v.b0&&v.b0.n,v.b1&&v.b1.n]), cas:a.cas, bounds:a.bounds.map(b=>[Math.round(b.x),b.n,b.rc]), ch:a.chords.map(c=>[c.text,Math.round(c.x0)]) }); };
 
 /* ---- estado ---- */
 let CIF = { rows:[] }, SONG = null, STACK = [], SI = -1, TOOL = 'pen', FINGER = false, DRAW = null;
@@ -10715,14 +10775,24 @@ function chartSlotsOf(m, ts){
 }
 function layoutTyped(bars, w){
   const L = 20, out = { ch:[], bars:[], end:[] };
-  for(let k=0; k<=bars.length; k++) out.bars.push({ x:Math.round(L + k*w), n:1 });
+  for(let k=0; k<=bars.length; k++){
+    const l = k > 0 ? bars[k-1] : null, r = k < bars.length ? bars[k] : null;
+    const n = Math.max(l ? (l.n1||1) : 1, r ? (r.n0||1) : 1);
+    const bar = { x:Math.round(L + k*w), n };
+    if(l && l.rc1) bar.rc = l.rc1;
+    out.bars.push(bar);
+  }
   bars.forEach((b,k)=>{
     const bx0 = L + k*w;
     b.items.forEach(it=>{
       const x0 = Math.round(bx0 + 16 + (it.sl/it.tot)*(w-24));
       out.ch.push({ x0, x1:x0 + 46*it.text.length, text:it.text, sl:it.sl, tot:it.tot });
     });
-    if(b.end) out.end.push({ x:Math.round(bx0 + 6), t:b.end + '.' });
+    if(b.end){
+      const last = out.end[out.end.length-1];
+      if(last && last.t === b.end + '.' && Math.abs(last.x + last.w + 8 - (bx0 + 6)) < 12) last.w = Math.round(bx0 + w - 8 - last.x);
+      else out.end.push({ x:Math.round(bx0 + 6), t:b.end + '.', w:Math.round(w - 14) });
+    }
   });
   return out;
 }
@@ -10748,15 +10818,16 @@ function relayoutRow(row, ts){
     const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; });
     if(!cs.length) return;
     const bw = Math.max(1, iv.x1 - iv.x0), used = new Set(), items = [];
+    const base0 = Math.min(...cs.map(c=>c.x0)), org = (cs.length === 1 || base0 - iv.x0 < 0.4*bw) ? base0 : iv.x0;
     cs.forEach(c=>{
       let sl, tot;
       if(c.ref.sl != null){ sl = c.ref.sl; tot = c.ref.tot; }
-      else { tot = beats; sl = Math.max(0, Math.min(tot-1, Math.round(((c.x0 - iv.x0 - 16) / Math.max(1, bw - 24)) * tot))); }
+      else { tot = beats; sl = Math.max(0, Math.min(tot-1, Math.round(((c.x0 - org) / Math.max(1, iv.x1 - org)) * tot))); }
       while(used.has(sl) && sl < tot-1) sl++;
       used.add(sl); items.push({ text:c.text, sl, tot });
     });
-    const em = (row.typed.end || []).find(e=> e.x >= iv.x0 && e.x < iv.x1);
-    bars.push({ items, end: em ? em.t.replace('.','') : null });
+    const em = endOf(row.typed.end, iv);
+    bars.push({ items, end: em ? em.t.replace('.','') : null, n0: iv.b0 ? iv.b0.n : 1, n1: iv.b1 ? iv.b1.n : 1, rc1: iv.b1 && iv.b1.n > 1 ? iv.b1.rc : 0 });
   });
   if(!bars.length) return;
   row.typed = layoutTyped(bars, Math.min(360, 960 / bars.length));
@@ -10793,8 +10864,8 @@ function typedHtml(text, x0, nextX){
 function labelsHtml(row){
   const a = analyze(row);
   const lastClosed = a.intervals.length ? a.intervals[a.intervals.length-1].x1 : 0;
-  const te = (row.typed && row.typed.end ? row.typed.end : []).map(e=>`<span class="cif-end" style="left:${e.x/10}%">${escapeHtml(e.t)}</span>`).join('');
-  const tb = te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>`).join('');
+  const te = (row.typed && row.typed.end ? row.typed.end : []).map(e=>`<span class="cif-end" style="left:${e.x/10}%${e.w?`; width:${e.w/10}%`:''}">${escapeHtml(e.t)}</span>`).join('');
+  const tb = te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.rc>2?`<span class="cif-rc" style="left:${(b.x+16)/10}%">×${b.rc}</span>`:''}`).join('');
   return tb + a.chords.map(c=>{
     if(c.typed){
       const nx = Math.min(1000, ...a.chords.filter(o=>o !== c && o.x0 > c.x0 + 4).map(o=>o.x0), ...a.bxs.filter(x=>x > c.x0 + 8));
@@ -11140,7 +11211,7 @@ function openCif(){
   renderAll(); snap();
 }
 function applyCifFont(){ $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v57';
+const CIF_VER = 'v58';
 function closeCif(){ $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 $('btnCloseCif').addEventListener('click', ()=>{ execPend(); cifSave(); closeCif(); });
@@ -11172,7 +11243,7 @@ function commitSheet(){
     });
     const remove = new Set();
     ivs.forEach(iv=>{
-      const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1; });
+      const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && !c.isRc; });
       if(!cs.length){ iv.st = 'none'; return; }
       if(!cs.every(c=>c.ok)){ iv.st = 'keep'; return; }
       iv.st = 'done';
@@ -11183,7 +11254,16 @@ function commitSheet(){
         n++;
       });
     });
-    const openHas = a.chords.some(c=> (c.x0+c.x1)/2 >= prevEnd);
+    const openHas = a.chords.some(c=> !c.isRc && (c.x0+c.x1)/2 >= prevEnd);
+    a.cas.forEach(cz=>{
+      const cov = ivs.filter(iv=>{ const mid = (iv.x0+iv.x1)/2; return mid >= cz.x0 - 12 && mid <= cz.x1 + 12; });
+      if(cov.length && cov.every(iv=>iv.st === 'done')){
+        row.typed = row.typed || { ch:[], bars:[] }; row.typed.end = row.typed.end || [];
+        const x0 = Math.round(Math.min(...cov.map(iv=>iv.x0)) + 6), x1 = Math.round(Math.max(...cov.map(iv=>iv.x1)) - 8);
+        row.typed.end.push({ x:x0, t:cz.num + '.', w:Math.max(40, x1 - x0) });
+        cz.ids.forEach(i=>remove.add(i));
+      }
+    });
     groups.forEach((g,gi)=>{
       const L = ivs.find(iv=>iv.right === g), R = ivs.find(iv=>iv.left === g);
       const ls = L ? L.st : 'none';
@@ -11192,7 +11272,12 @@ function commitSheet(){
         g.ids.forEach(i=>remove.add(i));
         row.typed = row.typed || { ch:[], bars:[] };
         const x = Math.round(g.xs[0]);
-        if(!row.typed.bars.some(b=>Math.abs(b.x - x) < 10)) row.typed.bars.push({ x, n: g.xs.length > 1 ? 2 : 1 });
+        if(!row.typed.bars.some(b=>Math.abs(b.x - x) < 10)){
+          const nb = { x, n: g.xs.length > 1 ? 2 : 1 };
+          const bd = a.bounds.find(b=> Math.abs(b.x - g.xs[0]) < 2);
+          if(bd && bd.rc){ nb.rc = bd.rc; if(bd.rcChord) bd.rcChord.gl.forEach(gg=>gg.st.forEach(st=>remove.add(st.i))); }
+          row.typed.bars.push(nb);
+        }
       }
     });
     if(remove.size) row.s = row.s.filter((st,i)=>!remove.has(i));
