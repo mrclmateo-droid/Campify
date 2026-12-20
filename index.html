@@ -10748,7 +10748,7 @@ function analyzeRaw(row, inkOnly){
   const bxs = bars.map(s=>(s.bb.x0+s.bb.x1)/2).concat(...T.bars.map(b=> b.n>1 ? [b.x, b.x+8] : [b.x])).sort((a,b)=>a-b);
   const dotXs = marks.filter(s=>!glyphStrokes.includes(s)).map(s=>(s.bb.x0+s.bb.x1)/2);
   const bounds = [];
-  { const ents = bars.map(st=>({ x:(st.bb.x0+st.bb.x1)/2 })).concat(...T.bars.map(b=> b.n>1 ? [{ x:b.x, rc:b.rc }, { x:b.x+8, rc:b.rc }] : [{ x:b.x }])).sort((a,b)=>a.x-b.x);
+  { const ents = bars.map(st=>({ x:(st.bb.x0+st.bb.x1)/2 })).concat(...((row.typed && row.typed.bars) || []).map(b=> b.n>1 ? [{ x:b.x, rc:b.rc }, { x:b.x+8, rc:b.rc }] : [{ x:b.x }])).sort((a,b)=>a.x-b.x);
     ents.forEach(e=>{ const g = bounds[bounds.length-1]; if(g && e.x - g.xe < 40){ g.xe = e.x; g.cnt++; if(e.rc) g.rc = e.rc; } else bounds.push({ x:e.x, xe:e.x, cnt:1, rc:e.rc || 0 }); });
     bounds.forEach(b=>{ b.n = Math.min(2, b.cnt); });
     bounds.forEach(b=>{
@@ -11362,7 +11362,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v67';
+const CIF_VER = 'v68';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
@@ -11451,12 +11451,12 @@ function commitSheet(){
         g.ids.forEach(i=>remove.add(i));
         row.typed = row.typed || { ch:[], bars:[] };
         const x = Math.round(g.xs[0]);
-        if(!row.typed.bars.some(b=>Math.abs(b.x - x) < 10)){
-          const nb = { x, n: g.xs.length > 1 ? 2 : 1 };
-          const bd = a.bounds.find(b=> Math.abs(b.x - g.xs[0]) < 2);
-          if(bd && bd.rc){ nb.rc = bd.rc; if(bd.rcChord) bd.rcChord.gl.forEach(gg=>gg.st.forEach(st=>remove.add(st.i))); }
-          row.typed.bars.push(nb);
-        }
+        const nb = { x, n: g.xs.length > 1 ? 2 : 1 };
+        const bd = a.bounds.find(b=> Math.abs(b.x - g.xs[0]) < 2 || (b.x <= g.xs[0] && b.xe >= g.xs[g.xs.length-1] - 1));
+        if(bd && bd.rc){ nb.rc = bd.rc; if(bd.rcChord) bd.rcChord.gl.forEach(gg=>gg.st.forEach(st=>remove.add(st.i))); }
+        const ex = row.typed.bars.find(b=>Math.abs(b.x - x) < 10);
+        if(ex){ if(nb.n > ex.n) ex.n = nb.n; if(nb.rc) ex.rc = nb.rc; }
+        else row.typed.bars.push(nb);
       }
     });
     if(remove.size){ row.s = row.s.filter((st,i)=>!remove.has(i)); n += 0.001; }
