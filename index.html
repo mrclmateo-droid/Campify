@@ -899,7 +899,7 @@ body.stage-mode .present-play{display:none !important;}
 .cif-tbar.dbl{width:3px; border-right:2px solid #14161a;}
 #cifHelp{padding:8px 14px calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--bg-elev); font-size:12px;}
 #cifTrainHint{padding:8px 14px; background:color-mix(in srgb, var(--accent) 14%, transparent); cursor:pointer;}
-#cifTrainSvg{flex:none; width:min(92vw,520px); aspect-ratio:4/3; margin:0 auto; background:#f7f5ef; color:#14161a; border-radius:12px; touch-action:none; cursor:crosshair;}
+#cifTrainSvg{flex:none; width:min(96vw,900px); aspect-ratio:2/1; margin:0 auto; background:#f7f5ef; color:#14161a; border-radius:12px; touch-action:none; cursor:crosshair;}
 </style>
 </head>
 <body data-theme="dark">
@@ -1612,18 +1612,19 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small primary" id="btnCifApply">Pasar a la tabla</button>
     </div>
   </div>
-  <div id="cifTrainHint" class="hint hidden">Ya lee letra genérica. Para que lea mejor la tuya, tocá acá y escribí cada símbolo 2 veces (opcional). También aprende cada vez que corregís un acorde.</div>
+  <div id="cifTrainHint" class="hint hidden">Ya lee letra genérica. Para que lea mejor la tuya, tocá acá: primero cada símbolo y después acordes completos (opcional). También aprende cada vez que corregís un acorde.</div>
   <div id="cifPageWrap"><div id="cifPage"></div></div>
-  <div class="hint" id="cifHelp">Escribí un renglón por línea. Una <b>raya alta</b> cierra el compás. <b>Pasar a la tabla</b> cambia la tinta reconocida por acordes grandes y podés seguir escribiendo. <b>Tachá</b> (zigzag) para borrar; tocá un acorde grande para cambiarlo.</div>
+  <div class="hint" id="cifHelp">Escribí un renglón por línea. Una <b>raya alta</b> cierra el compás. <b>Pasar a la tabla</b> cambia la tinta reconocida por acordes grandes y podés seguir escribiendo. Para borrar usá la esponja 🧽; tocá un acorde grande para cambiarlo.</div>
 </div>
 <div id="cifTrain" class="hidden">
   <div class="chart-editor-bar">
     <button class="btn icon ghost" id="btnCifTrainExit" title="Salir"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
     <div style="flex:1;"><div style="font-size:15px; font-weight:650;">Enseñale tu letra</div><div style="font-size:12px; color:var(--text-dim);" id="cifTrainProg"></div></div>
+    <button class="btn small ghost" id="btnCifTrainChords">Ir a acordes</button>
     <button class="btn small ghost" id="btnCifTrainReset">Borrar mi letra</button>
   </div>
-  <div style="text-align:center; padding:12px;"><div class="hint">Escribí este símbolo, como lo escribís siempre:</div><div id="cifTrainSym" style="font-size:90px; font-weight:800; color:var(--accent); line-height:1.1;"></div></div>
-  <svg id="cifTrainSvg" viewBox="0 0 400 300"></svg>
+  <div style="text-align:center; padding:12px;"><div class="hint" id="cifTrainMsg">Escribí este símbolo, como lo escribís siempre:</div><div id="cifTrainSym" style="font-size:90px; font-weight:800; color:var(--accent); line-height:1.1;"></div></div>
+  <svg id="cifTrainSvg" viewBox="0 0 600 300"></svg>
   <div style="display:flex; gap:10px; padding:12px 16px;">
     <button class="btn" id="btnCifTrainClear" style="flex:1;">Borrar</button>
     <button class="btn ghost" id="btnCifTrainSkip" style="flex:1;">Saltar</button>
@@ -10513,7 +10514,7 @@ function recognizeGlyph(strokes, Href){
 function addTemplate(sym, strokes){
   const c = cloudOf(strokes); if(!c) return;
   (TPL[sym] = TPL[sym] || []).push(c);
-  if(TPL[sym].length > 8) TPL[sym].shift();
+  if(TPL[sym].length > 14) TPL[sym].shift();
   saveTpl();
 }
 
@@ -10580,7 +10581,8 @@ function analyze(row, inkOnly){
         if(txt && !txt.includes('?') && cifChordOk(txt)){
           const q = (txt.match(/^[A-G][#b]?([^\/]*)/)||[])[1] || '';
           const common = ['', 'm', '7', 'maj7', 'm7', 'sus4', 'sus2', 'dim', 'aug', '6', '9', 'add9', 'm6', '5', 'dim7', 'm9', 'maj9', '7sus4', 'm7b5'];
-          const c2 = cost + (common.includes(q) ? 0 : 1.2) * n * 0.4;
+          const ext = /^(?:maj|m)?(?:6|7|9|11|13)(?:\(?[#b](?:5|9|11|13)\)?)*$/.test(q) || /^(?:maj|m)?(?:7|9|11|13)(?:sus[24])$/.test(q);
+          const c2 = cost + (common.includes(q) ? 0 : ext ? 0.25 : 1.2) * n * 0.4;
           if(!best || c2 < best.cost) best = { cost:c2, txt, syms: syms.slice() };
         }
         return;
@@ -10836,7 +10838,7 @@ const endDraw = e=>{
   if(d.erase && !d.changed) return;
   if(!d.erase){
     const row = CIF.rows[d.i], sc = d.s;
-    if(isScribble(sc.p) && scratchOut(row, sc, true) > 0){
+    if(false){
       cancelPend(true);
       sc.pend = true; PEND = { i:d.i, sc, timer:setTimeout(()=>execPend(), 1800) };
       renderRowAt(d.i);
@@ -10949,12 +10951,15 @@ function openSecSheet(i){
 function activeRow(){ for(let i=CIF.rows.length-1;i>=0;i--) if(CIF.rows[i].k==='row' && CIF.rows[i].s.length) return i+1; return 0; }
 
 /* ---- calibración ---- */
+const TCHORDS = ['Am','Bb','F#m','Dm7','C∆7','Cmaj7','Em7b5','Eø','B°','E+','Asus4','A7sus4','Bb7(b13)','Bb11(b13)','G7(#9)','A7(b9)','C9','Fm6','D/F#','G13','F#m7','Abmaj7','Ebm','Gm7','C5'];
+const TITEMS = SYMS.map(t=>({ kind:'sym', t, reps:2 })).concat(TCHORDS.map(t=>({ kind:'chord', t, reps:1 })));
 let TR = { i:0, rep:0, strokes:[], drawing:null };
-const REPS = 2;
 function trainShow(){
-  const sym = SYMS[TR.i];
-  $('cifTrainSym').textContent = sym;
-  $('cifTrainProg').textContent = (TR.i+1) + ' / ' + SYMS.length + ' · ' + (TR.rep+1) + ' de ' + REPS;
+  const it = TITEMS[TR.i];
+  const sy = $('cifTrainSym');
+  sy.textContent = it.t; sy.style.fontSize = it.kind === 'sym' ? '90px' : (it.t.length > 7 ? '46px' : '60px');
+  $('cifTrainMsg').textContent = it.kind === 'sym' ? 'Escribí este símbolo, como lo escribís siempre:' : 'Ahora el acorde completo, con tu letra de siempre (un poquito separadas las letras):';
+  $('cifTrainProg').textContent = (it.kind === 'sym' ? 'Letras ' + (TR.i+1) + ' / ' + SYMS.length + ' · ' + (TR.rep+1) + ' de ' + it.reps : 'Acordes ' + (TR.i - SYMS.length + 1) + ' / ' + TCHORDS.length);
   TR.strokes = []; $('cifTrainSvg').innerHTML = '';
 }
 function trainRender(){ $('cifTrainSvg').innerHTML = TR.strokes.map(s=>pathOf({ p:s, w:4 })).join(''); }
@@ -10963,7 +10968,7 @@ function openTrain(){
 }
 (function(){
   const svg = $('cifTrainSvg');
-  const U = e=>{ const r = svg.getBoundingClientRect(); return [ +((e.clientX-r.left)/r.width*400).toFixed(1), +((e.clientY-r.top)/r.height*300).toFixed(1) ]; };
+  const U = e=>{ const r = svg.getBoundingClientRect(); return [ +((e.clientX-r.left)/r.width*600).toFixed(1), +((e.clientY-r.top)/r.height*300).toFixed(1) ]; };
   svg.addEventListener('pointerdown', e=>{ e.preventDefault(); try{ svg.setPointerCapture(e.pointerId); }catch(_){} TR.drawing = [U(e)]; TR.strokes.push(TR.drawing); });
   svg.addEventListener('pointermove', e=>{ if(!TR.drawing) return; e.preventDefault(); let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; if(!evs.length) evs = [e]; evs.forEach(ev=>{ const p = U(ev), q = TR.drawing[TR.drawing.length-1]; if(Math.hypot(p[0]-q[0],p[1]-q[1]) >= 1.2) TR.drawing.push(p); }); trainRender(); });
   const end = ()=>{ TR.drawing = null; };
@@ -10972,17 +10977,35 @@ function openTrain(){
 })();
 function trainNext(){
   TR.rep++;
-  if(TR.rep >= REPS){ TR.rep = 0; TR.i++; }
-  if(TR.i >= SYMS.length){ $('cifTrain').classList.add('hidden'); toast('¡Listo! Ya conozco tu letra'); renderAll(); return; }
+  if(TR.rep >= TITEMS[TR.i].reps){ TR.rep = 0; TR.i++; }
+  if(TR.i >= TITEMS.length){ $('cifTrain').classList.add('hidden'); toast('¡Listo! Ya conozco tu letra'); renderAll(); return; }
   trainShow();
 }
+function groupStrokes(strokes){
+  const items = strokes.map(p=>{ let x0=1e9,x1=-1e9; p.forEach(q=>{ x0=Math.min(x0,q[0]); x1=Math.max(x1,q[0]); }); return { p, x0, x1, w:x1-x0 }; }).sort((a,b)=>a.x0-b.x0);
+  const groups = [];
+  items.forEach(it=>{
+    const g = groups[groups.length-1];
+    if(g && (Math.min(it.x1, g.x1) - Math.max(it.x0, g.x0)) >= Math.max(0, 0.5 * Math.min(it.w, g.x1 - g.x0) - 0.01)){ g.st.push(it.p); g.x1 = Math.max(g.x1, it.x1); }
+    else groups.push({ st:[it.p], x0:it.x0, x1:it.x1 });
+  });
+  return groups;
+}
 $('btnCifTrainOk').addEventListener('click', ()=>{
-  if(!TR.strokes.length){ toast('Escribí el símbolo primero'); return; }
-  if(TR.rep === 0) TPL[SYMS[TR.i]] = [];
-  addTemplate(SYMS[TR.i], TR.strokes); trainNext();
+  if(!TR.strokes.length){ toast('Escribí primero'); return; }
+  const it = TITEMS[TR.i];
+  if(it.kind === 'sym'){
+    if(TR.rep === 0) TPL[it.t] = [];
+    addTemplate(it.t, TR.strokes); trainNext(); return;
+  }
+  const chars = Array.from(it.t), groups = groupStrokes(TR.strokes);
+  if(groups.length !== chars.length){ toast('Vi ' + groups.length + ' letras y esperaba ' + chars.length + ': escribilo con un poquito más de espacio entre letras'); return; }
+  groups.forEach((g,k)=> addTemplate(chars[k], g.st));
+  trainNext();
 });
 $('btnCifTrainClear').addEventListener('click', ()=>{ TR.strokes = []; trainRender(); });
-$('btnCifTrainSkip').addEventListener('click', ()=>{ TR.rep = REPS-1; trainNext(); });
+$('btnCifTrainSkip').addEventListener('click', ()=>{ TR.rep = TITEMS[TR.i].reps-1; trainNext(); });
+$('btnCifTrainChords').addEventListener('click', ()=>{ TR.i = SYMS.length; TR.rep = 0; trainShow(); });
 $('btnCifTrainExit').addEventListener('click', ()=>{ $('cifTrain').classList.add('hidden'); renderAll(); });
 $('btnCifTrainReset').addEventListener('click', ()=> confirmSheet('Borrar mi letra', 'Se borran todas las plantillas aprendidas. ¿Seguro?', ()=>{ TPL = {}; saveTpl(); renderAll(); toast('Letra borrada'); }, 'Borrar'));
 
