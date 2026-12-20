@@ -9863,6 +9863,7 @@ function buildTimeline(chart, semis){
       const target = /^D\.C/.test(j) ? 0 : firstOf('Segno');
       if(target < 0 && /^D\.S/.test(j)) continue;
       jumped = true; mode = /al Fine$/.test(j) ? 'fine' : /al Coda$/.test(j) ? 'coda' : '';
+      if(mode === 'fine' && firstOf('Fine') > i) mode = '';   // un Fine que está después del salto no corta: se sigue de largo hasta el final
       i = target - 1;
     }
   }
@@ -10925,6 +10926,7 @@ function buildChart(cif){
 }
 window.__cifChart = ()=>{ if(window.__cifOnly){ window.__cifMap = null; return window.__cifOnly; } return buildChart(CIF); };
 window.__cifChordOk = cifChordOk;
+window.__cifDbg = { get:()=>CIF, render:()=>{ renderAll(); } };
 window.__cifA = i=>{ const a = analyze(CIF.rows[i]); return JSON.stringify({ iv:a.intervals.map(v=>[Math.round(v.x0),Math.round(v.x1),v.b0&&v.b0.n,v.b1&&v.b1.n]), cas:a.cas, bounds:a.bounds.map(b=>[Math.round(b.x),b.n,b.rc]), ch:a.chords.map(c=>[c.text,Math.round(c.x0)]) }); };
 
 /* ---- estado ---- */
@@ -11618,7 +11620,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v78';
+const CIF_VER = 'v79';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
