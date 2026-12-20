@@ -10579,6 +10579,18 @@ function analyze(row, inkOnly){
 }
 function analyzeRaw(row, inkOnly){
   const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s), k: s.id != null ? s.id : 'i'+i })).filter(s=>!s.pend);
+  // % : barra inclinada con un circulito arriba a la izquierda y otro abajo a la derecha (aunque queden separados)
+  const pctSets = [];
+  { const live = strokes.filter(st=>!st.ann);
+    live.filter(st=>{ const p = st.p, a0 = p[0], z0 = p[p.length-1]; return st.bb.h >= 45 && Math.abs(z0[0]-a0[0]) >= 0.2*st.bb.h && (z0[0]-a0[0])*(z0[1]-a0[1]) < 0 && st.bb.w <= 0.8*st.bb.h; }).forEach(sl=>{
+      const cx = (sl.bb.x0+sl.bb.x1)/2, cy = (sl.bb.y0+sl.bb.y1)/2, R = 0.9*sl.bb.h;
+      const small = live.filter(q=> q !== sl && !pctSets.some(ps=>ps.includes(q)) && q.bb.h <= 0.45*sl.bb.h && q.bb.w <= 0.5*sl.bb.h && Math.hypot((q.bb.x0+q.bb.x1)/2 - cx, (q.bb.y0+q.bb.y1)/2 - cy) <= R);
+      const tl = small.filter(q=> (q.bb.x0+q.bb.x1)/2 < cx && (q.bb.y0+q.bb.y1)/2 < cy).sort((a,b)=> Math.hypot((a.bb.x0+a.bb.x1)/2 - sl.bb.x0, a.bb.y0 - sl.bb.y0) - Math.hypot((b.bb.x0+b.bb.x1)/2 - sl.bb.x0, b.bb.y0 - sl.bb.y0))[0];
+      const br = small.filter(q=> (q.bb.x0+q.bb.x1)/2 > cx && (q.bb.y0+q.bb.y1)/2 > cy)[0];
+      if(tl && br) pctSets.push([sl, tl, br]);
+    });
+    pctSets.forEach(ps=> ps.forEach(q=>{ const k = strokes.indexOf(q); if(k >= 0) strokes.splice(k,1); }));
+  }
   const bars = [], dots = [], marks = [];
   const annot = strokes.filter(s=>s.ann);
   for(let k=strokes.length-1;k>=0;k--) if(strokes[k].ann) strokes.splice(k,1);
@@ -10740,6 +10752,7 @@ function analyzeRaw(row, inkOnly){
     c.ok = c.text && !c.text.includes('?') && cifChordOk(c.text);
     c.fixed = fx != null;
   });
+  pctSets.forEach(ps=>{ const bb = { x0:Math.min(...ps.map(q=>q.bb.x0)), x1:Math.max(...ps.map(q=>q.bb.x1)), y0:Math.min(...ps.map(q=>q.bb.y0)), y1:Math.max(...ps.map(q=>q.bb.y1)) }; chords.push({ gl:[{ st:ps, x0:bb.x0, x1:bb.x1, y0:bb.y0, y1:bb.y1 }], x0:bb.x0, x1:bb.x1, y0:bb.y0, y1:bb.y1, key:'p'+ps.map(q=>q.k).join('.'), text:'%', auto:'%', ok:true, fixed:false }); });
   pcts.forEach((g,pi)=>{ chords.push({ gl:[g], x0:g.x0, x1:g.x1, y0:g.y0, y1:g.y1, key:'p'+g.st.map(s=>s.k).join('.'), text:'%', auto:'%', ok:true, fixed:false }); });
   const T = (!inkOnly && row.typed) ? row.typed : { ch:[], bars:[] };
   T.ch.forEach((t,ti)=>{ chords.push({ gl:[], x0:t.x0, x1:t.x1, y0:40, y1:140, key:'t'+ti, text:t.text, auto:t.text, ok:true, fixed:true, typed:true, ref:t }); });
@@ -11362,7 +11375,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v69';
+const CIF_VER = 'v70';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
