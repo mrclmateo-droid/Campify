@@ -10964,7 +10964,7 @@ function labelsHtml(row){
   const a = analyze(row);
   const lastClosed = a.intervals.length ? a.intervals[a.intervals.length-1].x1 : 0;
   const te = (row.typed && row.typed.end ? row.typed.end : []).map(e=>`<span class="cif-end" style="left:${e.x/10}%${e.w?`; width:${e.w/10}%`:''}">${escapeHtml(e.t)}</span>`).join('');
-  const tb = te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>2?`<span class="cif-rc" style="left:${(b.x+16)/10}%">×${b.rc}</span>`:''}`).join('');
+  const tb = te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>2?`<span class="cif-rc" style="${b.x > 880 ? `right:${(1000-b.x+12)/10}%` : `left:${(b.x+16)/10}%`}">×${b.rc}</span>`:''}`).join('');
   return tb + a.chords.map(c=>{
     if(c.typed){
       const nx = Math.min(1000, ...a.chords.filter(o=>o !== c && o.x0 > c.x0 + 4).map(o=>o.x0), ...a.bxs.filter(x=>x > c.x0 + 8));
@@ -11362,7 +11362,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v68';
+const CIF_VER = 'v69';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
