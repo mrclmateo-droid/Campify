@@ -10646,9 +10646,11 @@ function analyzeRaw(row, inkOnly){
     let r = GC.get(gk); if(!r){ r = recognizeGlyph(g.st.map(s=>s.p), Hmax); GC.set(gk, r); }
     g.sym = r.sym; g.alts = r.alts; g.list = r.list || []; g.root = r.root; g.tall = r.tall;
     if(g.st.length === 2){
-      const gw = g.x1 - g.x0, gh = g.y1 - g.y0, M = Math.max(gw, gh);
-      const sl = g.st.map(st=>{ const p = st.p, a0 = p[0], z0 = p[p.length-1]; let len = 0; for(let q=1;q<p.length;q++) len += Math.hypot(p[q][0]-p[q-1][0], p[q][1]-p[q-1][1]); const ch = Math.hypot(z0[0]-a0[0], z0[1]-a0[1]) || 1; return { dx:z0[0]-a0[0], dy:z0[1]-a0[1], str: len/ch }; });
-      g.isX = sl.every(o=> o.str < 1.3 && Math.abs(o.dx) >= 0.45*M && Math.abs(o.dy) >= 0.45*M) && (sl[0].dx*sl[0].dy) * (sl[1].dx*sl[1].dy) < 0 && gh < 0.95*Hmax;
+      const gw = g.x1 - g.x0, gh = g.y1 - g.y0;
+      const ends = g.st.map(st=>{ const p = st.p; return [p[0], p[p.length-1]]; });
+      const d = ends.map(e=>[e[1][0]-e[0][0], e[1][1]-e[0][1]]);
+      const cross = (()=>{ const [[a0,a1],[b0,b1]] = ends; const r = [a1[0]-a0[0], a1[1]-a0[1]], q = [b1[0]-b0[0], b1[1]-b0[1]]; const den = r[0]*q[1] - r[1]*q[0]; if(Math.abs(den) < 1e-6) return false; const t = ((b0[0]-a0[0])*q[1] - (b0[1]-a0[1])*q[0]) / den, u = ((b0[0]-a0[0])*r[1] - (b0[1]-a0[1])*r[0]) / den; return t > 0.12 && t < 0.88 && u > 0.12 && u < 0.88; })();
+      g.isX = cross && (d[0][0]*d[0][1]) * (d[1][0]*d[1][1]) < 0 && d.every(v=> Math.abs(v[0]) >= 0.25*Math.max(gw,gh) && Math.abs(v[1]) >= 0.25*Math.max(gw,gh)) && gh < 1.1*Hmax;
     }
     if(g.st.length === 1){
       const st = g.st[0], p = st.p, h = st.bb.h, w = st.bb.w;
@@ -10802,14 +10804,14 @@ function buildChart(cif){
     if(!sec) mk('A', '', 0, '');
     const beats = timeSigSlots(sec.ts || '4/4').quarterSlots;
     const a = analyze(r);
-    a.intervals.forEach(iv=>{
-      const inB = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && c.text && !c.isRc; });
-      if(!inB.length) return;
+    const withCh = a.intervals.map(iv=>({ iv, inB: a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && c.text && !c.isRc; }) })).filter(o=>o.inB.length);
+    withCh.forEach(({iv, inB}, wk)=>{
+      const tl = tailOf(a, withCh.map(o=>o.iv), wk);
       const mid = (iv.x0 + iv.x1) / 2;
       const cs = a.cas.find(c=> casCovers(c, iv));
       const em = cs ? { t: cs.num } : endOf(r.typed && r.typed.end, iv);
       sec.L.push({ ri, x0:iv.x0, x1:iv.x1, text: barText(inB, iv, beats), ending: em ? String(em.t).replace('.','') : null,
-        open: !!(iv.b0 && iv.b0.n >= 2), close: (iv.b1 && iv.b1.n >= 2) ? (iv.b1.rc || 2) : 0 });
+        open: !!(iv.b0 && iv.b0.n >= 2), close: tl.n >= 2 ? (tl.rc || 2) : 0 });
     });
   });
   const sections = [];
@@ -10883,6 +10885,11 @@ function cifFromChart(chart){
   });
   return { rows, sig: chartToText(chart) };
 }
+function tailOf(a, ivs, k){
+  const iv = ivs[k], lim = k+1 < ivs.length ? ivs[k+1].x0 + 1 : 1e9; let n = 1, rc = 0;
+  (a.bounds || []).forEach(b=>{ if(b.x >= iv.x1 - 1 && b.x < lim){ if(b.n > n) n = b.n; if(b.rc) rc = b.rc; } });
+  return { n, rc };
+}
 function secOfRow(ri){ for(let i=ri; i>=0; i--) if(CIF.rows[i] && CIF.rows[i].k === 'sec') return CIF.rows[i]; return { ts:'' }; }
 function tsOfRow(ri){
   for(let i=ri; i>=0; i--) if(CIF.rows[i] && CIF.rows[i].k === 'sec') return CIF.rows[i].ts || '4/4';
@@ -10891,9 +10898,11 @@ function tsOfRow(ri){
 function relayoutRow(row, ts){
   if(row.s.length || !row.typed) return;
   const a = analyze(row), beats = timeSigSlots(ts || '4/4').quarterSlots, bars = [];
+  const civ = a.intervals.filter(iv=> a.chords.some(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; }));
   a.intervals.forEach(iv=>{
     const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; });
     if(!cs.length) return;
+    const tl = tailOf(a, civ, civ.indexOf(iv));
     const bw = Math.max(1, iv.x1 - iv.x0), used = new Set(), items = [];
     const base0 = Math.min(...cs.map(c=>c.x0)), org = (cs.length === 1 || base0 - iv.x0 < 0.4*bw) ? base0 : iv.x0;
     cs.forEach(c=>{
@@ -10904,7 +10913,7 @@ function relayoutRow(row, ts){
       used.add(sl); items.push({ text:c.text, sl, tot });
     });
     const em = endOf(row.typed.end, iv);
-    bars.push({ items, end: em ? em.t.replace('.','') : null, n0: iv.b0 ? iv.b0.n : 1, n1: iv.b1 ? iv.b1.n : 1, rc1: iv.b1 && iv.b1.n > 1 ? iv.b1.rc : 0 });
+    bars.push({ items, end: em ? em.t.replace('.','') : null, n0: iv.b0 ? iv.b0.n : 1, n1: tl.n, rc1: tl.n > 1 ? tl.rc : 0 });
   });
   if(!bars.length) return;
   row.typed = layoutTyped(bars, Math.min(360, 960 / bars.length));
@@ -11332,7 +11341,7 @@ function openCif(){
   renderAll(); snap();
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v65';
+const CIF_VER = 'v66';
 function closeCif(){ window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
@@ -11389,7 +11398,10 @@ function commitSheet(){
     const remove = new Set();
     ivs.forEach(iv=>{
       const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && !c.isRc; });
-      if(!cs.length){ iv.st = 'none'; return; }
+      if(!cs.length){
+        const tc = ((row.typed && row.typed.ch) || []).some(t=>{ const cx = (t.x0 + Math.max(t.x1, t.x0 + 46*t.text.length)) / 2; return cx >= iv.x0 && cx < iv.x1; });
+        iv.st = tc ? 'done' : 'none'; return;
+      }
       if(!cs.every(c=>c.ok)){ iv.st = 'keep'; return; }
       iv.st = 'done';
       row.typed = row.typed || { ch:[], bars:[] };
@@ -11413,7 +11425,8 @@ function commitSheet(){
       const L = ivs.find(iv=>iv.right === g), R = ivs.find(iv=>iv.left === g);
       const ls = L ? L.st : 'none';
       const rs = R ? R.st : (gi === groups.length-1 && openHas ? 'keep' : 'none');
-      if((ls === 'done' || rs === 'done') && ls !== 'keep' && rs !== 'keep'){
+      const bdForce = a.bounds.find(b=> Math.abs(b.x - g.xs[0]) < 2);
+      if(((ls === 'done' || rs === 'done') || (bdForce && bdForce.rc)) && ls !== 'keep' && rs !== 'keep'){
         g.ids.forEach(i=>remove.add(i));
         row.typed = row.typed || { ch:[], bars:[] };
         const x = Math.round(g.xs[0]);
@@ -11425,7 +11438,7 @@ function commitSheet(){
         }
       }
     });
-    if(remove.size) row.s = row.s.filter((st,i)=>!remove.has(i));
+    if(remove.size){ row.s = row.s.filter((st,i)=>!remove.has(i)); n += 0.001; }
   });
   CIF.rows.forEach((row,ri)=>{ if(row.k === 'row' && row.typed && !row.s.length) relayoutRow(row, tsOfRow(ri)); });
   return n;
