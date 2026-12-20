@@ -885,7 +885,7 @@ body.stage-mode .present-play{display:none !important;}
 #cifPage{max-width:1000px; margin:0 auto; padding:6px 0 40vh;}
 .cif-row{position:relative; width:100%; aspect-ratio:1000/180; border-bottom:1px solid #d9d5c8; color:#14161a;}
 .cif-row::after{content:""; position:absolute; left:0; right:0; top:72%; border-top:1px dashed #e4e0d3; pointer-events:none;}
-.cif-svg{position:absolute; inset:0; width:100%; height:100%; touch-action:pan-y pinch-zoom; cursor:crosshair; z-index:1;}
+.cif-svg{position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair; z-index:1;}
 #cifPage.finger .cif-svg{touch-action:none;}
 .cif-labs{position:absolute; inset:0; pointer-events:none; z-index:2;}
 .cif-lab{position:absolute; pointer-events:auto; font:700 17px/1 var(--font-mono); padding:4px 7px; border-radius:7px; border:1px solid #1f7a3a; background:#e9f7ee; color:#1f7a3a;}
@@ -904,6 +904,7 @@ body.stage-mode .present-play{display:none !important;}
 .cif-end{position:absolute; top:5%; font:400 3.6cqw/1 var(--cif-font); color:#14161a; border-left:2px solid #14161a; border-top:2px solid #14161a; padding:.2em .5em .2em .3em; pointer-events:none;}
 .cif-ext{font-size:.58em; position:relative; top:-.5em; margin-left:.04em; font-weight:500;}
 .cif-tbar{position:absolute; top:14%; bottom:14%; border-left:2px solid #14161a; pointer-events:none;}
+.cif-start{position:absolute; bottom:3px; background:#2f8f4e; color:#fff; font:700 2.1cqw/1 system-ui; padding:.25em .5em; border-radius:.4em; pointer-events:none; z-index:3;}
 .cif-jmp{position:absolute; top:2px; background:#fff; color:#14161a; border:2px solid #14161a; font:700 2.3cqw/1 var(--cif-font); padding:.2em .5em; border-radius:.4em; pointer-events:none; white-space:nowrap; z-index:3;}
 .cif-secmark{position:absolute; top:0; transform:translateX(-2px); background:#14161a; color:#fff; font:600 2.6cqw/1 var(--cif-font); padding:.35em .7em; border-radius:0 0 .6em .6em; pointer-events:none; white-space:nowrap; z-index:3;}
 .cif-secmark b{background:#fff; color:#14161a; border-radius:.3em; padding:0 .35em; margin-right:.35em;}
@@ -1568,7 +1569,7 @@ body.stage-mode .present-play{display:none !important;}
           <button type="button" class="btn small" id="btnCellEnd1">1.</button>
           <button type="button" class="btn small" id="btnCellEnd2">2.</button>
         </div>
-        <button type="button" class="btn small" id="btnCellFrom">▶ Desde acá</button>
+        <button type="button" class="btn small" id="btnCellFrom">▶ Desde acá / quitar</button>
         <select id="cellJump" class="btn small" style="max-width:130px;"><option value="">Salto…</option><option>Segno</option><option>Coda</option><option>Fine</option><option>Al Coda</option><option>D.C.</option><option>D.C. al Fine</option><option>D.C. al Coda</option><option>D.S.</option><option>D.S. al Fine</option><option>D.S. al Coda</option></select>
         <button type="button" class="btn small danger" id="btnCellDelete">Eliminar compás</button>
       </div>
@@ -1623,7 +1624,7 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small" id="btnCifUndo" disabled>↶</button>
       <button class="btn small" id="btnCifRedo" disabled>↷</button>
       <button class="btn small" id="btnCifErase" title="Borrador">🧽</button>
-      <button class="btn small" id="btnCifFinger" title="Escribir también con el dedo">Dedo</button>
+      <button class="btn small hidden" id="btnCifFinger" style="display:none" title="Escribir también con el dedo">Dedo</button>
       <button class="btn small" id="btnCifLine">＋ Línea</button>
       <button class="btn small" id="btnCifSec">＋ Sección</button>
       <button class="btn small" id="btnCifTrain">Mi letra</button>
@@ -5175,7 +5176,9 @@ document.addEventListener('click', e=>{
   const ch = parseChartText(document.getElementById('fChartText').value);
   let f = 0; for(let i=0; i<cellEditCtx.sectionIdx; i++) f += ch.sections[i].measures.length;
   f += cellEditCtx.measureIdx;
-  commitCellEdit(); window.__cifOnly = null; window.__playFromNow(f);
+  commitCellEdit(); window.__cifOnly = null;
+  if(window.__playStart && window.__playStart.ri == null && window.__playStart.flat === f){ window.__playStart = null; toast('Inicio quitado'); return; }
+  window.__playStart = { flat:f }; window.__playFromNow(f);
 });
 function closeCellEditBar(){
   if(cellEditCtx) commitCellEdit();
@@ -10290,8 +10293,16 @@ async function start(){
   try{ await ctx.resume(); }catch(e){}
   await loadStoredSf();
   const c = cfg(), bpm = curBpm(src), spb = 60/bpm;
+  const allM = []; (src.chart.sections||[]).forEach(sc=>(sc.measures||[]).forEach(m=>allM.push(m)));
+  if(allM.some(m=>/^D\.[CS]\./.test(m.jump || ''))) c.loop = false;      // una canción con D.C./D.S. ya tiene final
+  if(allM.some(m=>/al Fine$/.test(m.jump || '')) && !allM.some(m=>m.jump === 'Fine')) toast('Falta marcar el compás "Fine": toca hasta el compás del D.C.');
   const tl = buildTimeline(src.chart, src.semis);
   if(!tl.measures.length){ toast('La tabla no tiene compases para tocar'); return; }
+  if(window.__playFrom == null && window.__playStart){
+    const ps = window.__playStart, cv = !document.getElementById('cifScreen').classList.contains('hidden');
+    const f = cv && ps.ri != null && window.__cifFlatOf ? window.__cifFlatOf(ps.ri, ps.x0) : ps.flat;
+    if(f != null && f >= 0){ window.__playFrom = f; toast('Tocando desde el compás marcado (se quita desde su menú)'); }
+  }
   if(window.__playFrom != null){
     const from = window.__playFrom; window.__playFrom = null;
     let k = tl.measures.findIndex(m=>m.flat === from); if(k < 0) k = tl.measures.findIndex(m=>m.flat >= from);
@@ -10921,7 +10932,8 @@ window.__cifA = i=>{ const a = analyze(CIF.rows[i]); return JSON.stringify({ iv:
 
 /* ---- estado ---- */
 const CAS_STRIP = 46; let CAS_ON = false;
-let CIF = { rows:[] }, SONG = null, STACK = [], SI = -1, TOOL = 'pen', FINGER = false, DRAW = null;
+let CIF = { rows:[] }, SONG = null, STACK = [], SI = -1, TOOL = 'pen', FINGER = true, DRAW = null, PEN_AT = 0;
+const TOUCHES = new Map(); let SCROLL = null;
 function chartSlotsOf(m, ts){
   const q = timeSigSlots(ts || '4/4'), r = measureToSlots(m, 0, q.quarterSlots, q.eighthSlots);
   let p = 0, tot = 0; const items = [];
@@ -10963,7 +10975,7 @@ function cifFromChart(chart){
     if(N){ M.forEach((m,i)=>{ if(m.ending === '1') closeIdx = i; }); if(closeIdx < 0) closeIdx = M.length - 1; }
     for(let i=0; i<M.length; i+=4){
       const bars = M.slice(i, i+4).map((m,k)=>({ items:chartSlotsOf(m, sec.timeSig), end:m.ending || null, jmp:m.jump || null,
-        n0: (N && i+k === 0) ? 2 : 1, n1: (N && i+k === closeIdx) ? 2 : 1, rc1: (N > 2 && i+k === closeIdx) ? N : 0 }));
+        n0: (N && i+k === 0) ? 2 : 1, n1: (N && i+k === closeIdx) ? 2 : 1, rc1: (N >= 2 && i+k === closeIdx) ? N : 0 }));
       rows.push({ k:'row', s:[], typed:layoutTyped(bars, 240) });
     }
   });
@@ -11053,7 +11065,8 @@ function labelsHtml(row){
   const te = (row.typed && row.typed.end ? row.typed.end : []).map(e=>`<span class="cif-end" style="left:${e.x/10}%${e.w?`; width:${e.w/10}%`:''}">${escapeHtml(e.t)}</span>`).join('');
   const tsm = (row.typed && row.typed.sec ? row.typed.sec : []).map(m=>`<span class="cif-secmark" style="left:${m.x/10}%"><b>${escapeHtml(m.label||'A')}</b>${m.name?' '+escapeHtml(m.name):''}${m.rep>1?' ×'+m.rep:''}</span>`).join('');
   const tjm = (row.typed && row.typed.jmp ? row.typed.jmp : []).map(m=>{ const v = a.intervals.find(q=> Math.abs(q.x0 - m.x) <= 14); const left = /^(Segno|Coda)$/.test(m.t); return `<span class="cif-jmp" style="${left || !v ? `left:${m.x/10}%` : `right:${(1000-v.x1+6)/10}%`}">${escapeHtml(m.t)}</span>`; }).join('');
-  const tb = tjm + tsm + te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>2?`<span class="cif-rc" style="${b.x > 880 ? `right:${(1000-b.x+12)/10}%` : `left:${(b.x+16)/10}%`}">×${b.rc}</span>`:''}`).join('');
+  const tst = (window.__playStart && window.__playStart.ri != null) ? a.intervals.filter(v=>isStartAt(CIF.rows.indexOf(row), v.x0)).map(v=>`<span class="cif-start" style="left:${v.x0/10}%">▶ inicio</span>`).join('') : '';
+  const tb = tst + tjm + tsm + te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>=2?`<span class="cif-rc" style="${b.x > 880 ? `right:${(1000-b.x+12)/10}%` : `left:${(b.x+16)/10}%`}">×${b.rc}</span>`:''}`).join('');
   return tb + a.chords.map(c=>{
     if(c.typed){
       const nx = Math.min(1000, ...a.chords.filter(o=>o !== c && o.x0 > c.x0 + 4).map(o=>o.x0), ...a.bxs.filter(x=>x > c.x0 + 8));
@@ -11096,7 +11109,7 @@ function toU(svg, e){
   const r = svg.getBoundingClientRect();
   return [ +((e.clientX - r.left) / r.width * W).toFixed(1), +((e.clientY - r.top) / r.height * RH).toFixed(1) ];
 }
-const accepts = e => e.pointerType === 'pen' || e.pointerType === 'mouse' || (FINGER && e.pointerType === 'touch');
+const accepts = e => e.pointerType === 'pen' || e.pointerType === 'mouse' || (e.pointerType === 'touch' && Date.now() - PEN_AT > 1500);   // el dedo escribe y toca; si hay lápiz en uso se ignora (palma)
 function eraseAt(row, pt){
   let hit = false;
   const segD = (a,c)=>{ const dx=c[0]-a[0], dy=c[1]-a[1], l2=dx*dx+dy*dy; let t = l2 ? ((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/l2 : 0; t = Math.max(0,Math.min(1,t)); return Math.hypot(a[0]+t*dx-pt[0], a[1]+t*dy-pt[1]); };
@@ -11111,6 +11124,31 @@ function eraseAt(row, pt){
   return hit;
 }
 const page = $('cifPage');
+// con dos dedos se desplaza la hoja; con uno se escribe o se toca
+function cifScroller(){ let n = page; while(n && n !== document.body){ const o = getComputedStyle(n).overflowY; if((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 2) return n; n = n.parentElement; } return document.scrollingElement; }
+const avgY = ()=>{ let t = 0; TOUCHES.forEach(v=>t += v); return t / TOUCHES.size; };
+page.addEventListener('pointerdown', e=>{
+  if(e.pointerType === 'pen'){ PEN_AT = Date.now(); return; }
+  if(e.pointerType !== 'touch') return;
+  if(Date.now() - PEN_AT <= 1500){ e.stopPropagation(); return; }
+  if(e.isPrimary){ TOUCHES.clear(); SCROLL = null; }
+  TOUCHES.set(e.pointerId, e.clientY);
+  if(TOUCHES.size >= 2){
+    if(DRAW && !DRAW.erase){ const row = CIF.rows[DRAW.i]; if(row) row.s = row.s.filter(st=>st !== DRAW.s); if(DRAW.pe && DRAW.pe.remove) DRAW.pe.remove(); const i = DRAW.i; DRAW = null; renderRowAt(i); }
+    SCROLL = { y: avgY(), el: cifScroller() };
+  }
+  if(SCROLL) e.stopPropagation();
+}, true);
+page.addEventListener('pointermove', e=>{
+  if(e.pointerType === 'pen'){ PEN_AT = Date.now(); return; }
+  if(e.pointerType !== 'touch') return;
+  if(Date.now() - PEN_AT <= 1500){ e.stopPropagation(); return; }
+  if(!TOUCHES.has(e.pointerId)) return;
+  TOUCHES.set(e.pointerId, e.clientY);
+  if(SCROLL){ e.stopPropagation(); e.preventDefault(); const y = avgY(); if(SCROLL.el) SCROLL.el.scrollTop -= (y - SCROLL.y); SCROLL.y = y; }
+}, true);
+const touchUp = e=>{ if(e.pointerType !== 'touch') return; TOUCHES.delete(e.pointerId); if(SCROLL){ e.stopPropagation(); if(!TOUCHES.size) SCROLL = null; } };
+page.addEventListener('pointerup', touchUp, true); page.addEventListener('pointercancel', touchUp, true);
 page.addEventListener('pointerdown', e=>{
   const svg = e.target.closest('.cif-svg'); if(!svg || !accepts(e)) return;
   const i = +svg.parentElement.dataset.i, row = CIF.rows[i];
@@ -11251,7 +11289,7 @@ function replaceTyped(ri){
 page.addEventListener('pointerup', endDraw); page.addEventListener('pointercancel', endDraw);
 page.addEventListener('touchstart', e=>{
   const t = e.touches[0];
-  if(t && e.target.closest('.cif-svg') && (t.touchType === 'stylus' || FINGER)) e.preventDefault();
+  if(t && e.target.closest('.cif-svg')) e.preventDefault();
 }, { passive:false });
 
 /* ---- tocar un acorde para corregirlo ---- */
@@ -11296,7 +11334,7 @@ function openFixSheet(ri, key){
     <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">${chips.map(x=>`<button type="button" class="btn small" data-add="${x}">${x}</button>`).join('')}</div>
     ${sugg.length?`<div class="hint">¿Quisiste decir?</div><div style="display:flex; gap:6px; margin-bottom:8px;">${sugg.map(x=>`<button type="button" class="btn small" data-set="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`:''}
     <button type="button" class="btn small" id="cifFixListen" style="margin-bottom:10px;">▶ Escuchar este compás</button>
-    <button type="button" class="btn small" id="cifFixFrom" style="margin-bottom:10px;">▶ Tocar desde este compás</button>
+    <button type="button" class="btn small" id="cifFixFrom" style="margin-bottom:10px;">▶ Tocar desde este compás (y dejarlo como inicio)</button>${window.__playStart ? '<button type="button" class="btn small" id="cifFixNoStart" style="margin-bottom:10px;">Quitar el inicio marcado</button>' : ''}
     <button type="button" class="btn small" id="cifFixJump" style="margin-bottom:10px;">𝄋 Marca de salto (D.C., D.S., Coda…)</button>
     <div class="sheet-actions">
       <button class="btn danger" id="cifFixDel">Borrar</button>
@@ -11313,6 +11351,7 @@ function openFixSheet(ri, key){
     window.__cifOnly = { sections:[{ label:'A', name:'', repeat:0, timeSig:sec.ts || '', measures:[{ text:txt, ending:null }, { text:txt, ending:null }] }] };
     closeSheet(); const b = document.getElementById('btnChartPlay'); b.click();
   });
+  if($('cifFixNoStart')) $('cifFixNoStart').addEventListener('click', clearPlayStart);
   $('cifFixFrom').addEventListener('click', ()=>{
     const cx = (c.x0 + c.x1) / 2, iv = a.intervals.find(v=> cx >= v.x0 && cx < v.x1);
     if(iv) playFromIv(ri, iv.x0); else toast('Poné el acorde dentro de un compás');
@@ -11349,11 +11388,16 @@ function cifFlatOf(ri, x0){
   const map = window.__cifMap || [];
   return map.findIndex(p=> p && p[0] === ri && Math.abs(p[1] - x0) <= 14);
 }
+window.__cifFlatOf = (ri,x0)=>cifFlatOf(ri,x0);
 function playFromIv(ri, x0){
   const f = cifFlatOf(ri, x0);
   if(f < 0){ toast('Escribí un acorde en ese compás para poder tocarlo'); return; }
-  closeSheet(); window.__playFromNow(f);
+  const old = window.__playStart; window.__playStart = { flat:f, ri, x0 };
+  closeSheet(); if(old && old.ri != null && CIF.rows[old.ri]) renderRowAt(old.ri); renderRowAt(ri);
+  window.__playFromNow(f);
 }
+function clearPlayStart(){ const old = window.__playStart; window.__playStart = null; if(old && old.ri != null && CIF.rows[old.ri]) renderRowAt(old.ri); closeSheet(); toast('Inicio quitado: toca desde el principio'); }
+const isStartAt = (ri,x0)=> window.__playStart && window.__playStart.ri === ri && Math.abs(window.__playStart.x0 - x0) <= 14;
 function nextSecLabel(){
   let last = 'A'; try{ const ch = buildChart(CIF).sections; if(ch.length) last = (ch[ch.length-1].label || 'A').toString(); }catch(e){}
   const c = last.charCodeAt(0); return (c >= 65 && c < 90) ? String.fromCharCode(c+1) : 'A';
@@ -11376,7 +11420,7 @@ function openBarSheet(ri, idx){
     <div class="hint">Repetir lo anterior (doble raya)</div>
     <div style="display:flex; gap:8px; margin:8px 0 12px;">${btn(2,'×2')}${btn(3,'×3')}${btn(4,'×4')}${btn(5,'×5')}</div>
     ${bar.n > 1 ? '<button class="btn ghost" data-v="del" style="width:100%; margin-bottom:12px;">Dejar raya simple</button>' : ''}
-    <button class="btn" id="cifBarFrom" style="width:100%; margin-bottom:12px;">▶ Tocar desde el compás que sigue</button>
+    <button class="btn" id="cifBarFrom" style="width:100%; margin-bottom:${window.__playStart ? 6 : 12}px;">▶ Tocar desde el compás que sigue (y dejarlo como inicio)</button>${window.__playStart ? '<button class="btn ghost" id="cifBarNoStart" style="width:100%; margin-bottom:12px;">Quitar el inicio marcado</button>' : ''}
     <div class="hint">Sección</div>
     <div style="display:flex; gap:8px; margin:8px 0 12px; flex-wrap:wrap;">
       <button class="btn" id="cifBarSec" style="flex:1;">${mark ? 'Editar la sección que empieza acá' : 'Empezar una sección acá'}</button>
@@ -11387,10 +11431,11 @@ function openBarSheet(ri, idx){
   const done = ()=>{ closeSheet(); snap(); cifSave(); renderRowAt(ri); updateInfo(); };
   document.querySelectorAll('#sheetBody [data-v]').forEach(b=> b.addEventListener('click', ()=>{
     const v = b.dataset.v;
-    if(v === 'del'){ bar.n = 1; delete bar.rc; } else { bar.n = 2; bar.rc = +v > 2 ? +v : 0; }
+    if(v === 'del'){ bar.n = 1; delete bar.rc; } else { bar.n = 2; bar.rc = +v; }
     done();
   }));
   $('cifBarFrom').addEventListener('click', ()=>playFromIv(ri, bar.x));
+  if($('cifBarNoStart')) $('cifBarNoStart').addEventListener('click', clearPlayStart);
   $('cifBarSec').addEventListener('click', ()=>{
     closeSheet();
     openSecForm(mark || { label:nextSecLabel(), name:'', ts:'', rep:0 }, v=>{
@@ -11570,7 +11615,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v73';
+const CIF_VER = 'v74';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
