@@ -902,6 +902,8 @@ body.stage-mode .present-play{display:none !important;}
 .cif-end{position:absolute; top:5%; font:400 3.6cqw/1 var(--cif-font); color:#14161a; border-left:2px solid #14161a; border-top:2px solid #14161a; padding:.2em .5em .2em .3em; pointer-events:none;}
 .cif-ext{font-size:.58em; position:relative; top:-.5em; margin-left:.04em; font-weight:500;}
 .cif-tbar{position:absolute; top:14%; bottom:14%; border-left:2px solid #14161a; pointer-events:none;}
+.cif-hlbox{display:none; position:absolute; top:3%; bottom:3%; background:rgba(224,160,60,.28); border:2px solid #e0a03c; border-radius:8px; pointer-events:none; z-index:2;}
+.cif-hlbox.pl-hl{display:block;}
 .cif-strip{display:none; position:absolute; left:0; right:0; top:0; height:25.5%; background:rgba(224,160,60,.16); border-bottom:1px dashed rgba(180,120,30,.6); pointer-events:none;}
 #cifScreen.cas-on .cif-strip{display:block;}
 #btnCifCas.on{background:#e0a03c; color:#14161a;}
@@ -10199,6 +10201,14 @@ function curBpm(src){
 /* ---- Reproductor ---- */
 function setHl(sel, flat, where){
   document.querySelectorAll('.pl-hl').forEach(e=>e.classList.remove('pl-hl'));
+  if(where === 'cif'){
+    const m = window.__cifMap && window.__cifMap[flat]; if(!m) return;
+    const row = document.querySelector('#cifPage .cif-row[data-i="' + m[0] + '"]'); if(!row) return;
+    let box = row.querySelector('.cif-hlbox'); if(!box){ box = document.createElement('div'); box.className = 'cif-hlbox'; row.appendChild(box); }
+    box.style.left = (m[1]/10) + '%'; box.style.width = Math.max(2, (m[2]-m[1])/10) + '%';
+    box.classList.add('pl-hl'); row.scrollIntoView({ block:'nearest', behavior:'smooth' });
+    return;
+  }
   const els = document.querySelectorAll(sel); const el = els[flat];
   if(!el) return;
   el.classList.add('pl-hl');
@@ -10787,7 +10797,7 @@ function endOf(list, iv){
 function buildChart(cif){
   const secs = []; let sec = null;
   const mk = (label, name, rep, ts)=>{ sec = { label, name, rep, ts, L:[] }; secs.push(sec); };
-  (cif.rows || []).forEach(r=>{
+  (cif.rows || []).forEach((r,ri)=>{
     if(r.k === 'sec'){ mk(r.label||'A', r.name||'', r.rep||0, r.ts||''); return; }
     if(!sec) mk('A', '', 0, '');
     const beats = timeSigSlots(sec.ts || '4/4').quarterSlots;
@@ -10798,7 +10808,7 @@ function buildChart(cif){
       const mid = (iv.x0 + iv.x1) / 2;
       const cs = a.cas.find(c=> casCovers(c, iv));
       const em = cs ? { t: cs.num } : endOf(r.typed && r.typed.end, iv);
-      sec.L.push({ text: barText(inB, iv, beats), ending: em ? String(em.t).replace('.','') : null,
+      sec.L.push({ ri, x0:iv.x0, x1:iv.x1, text: barText(inB, iv, beats), ending: em ? String(em.t).replace('.','') : null,
         open: !!(iv.b0 && iv.b0.n >= 2), close: (iv.b1 && iv.b1.n >= 2) ? (iv.b1.rc || 2) : 0 });
     });
   });
@@ -10811,9 +10821,9 @@ function buildChart(cif){
       const m = L[i];
       if(m.open && cur.length && !afterClose) push(0);
       afterClose = false;
-      cur.push({ text:m.text, ending:m.ending });
+      cur.push({ text:m.text, ending:m.ending, _p:[m.ri, m.x0, m.x1] });
       if(m.close){
-        if(m.ending) while(L[i+1] && L[i+1].ending){ i++; cur.push({ text:L[i].text, ending:L[i].ending }); }
+        if(m.ending) while(L[i+1] && L[i+1].ending){ i++; cur.push({ text:L[i].text, ending:L[i].ending, _p:[L[i].ri, L[i].x0, L[i].x1] }); }
         push(m.close); afterClose = true;
       }
     }
@@ -10821,9 +10831,11 @@ function buildChart(cif){
     if(chunks.length === 1 && !chunks[0].repeat) chunks[0].repeat = sc.rep;
     chunks.forEach((c,ci)=> sections.push({ label:sc.label, name: ci ? '' : sc.name, repeat:c.repeat || 0, timeSig:sc.ts, measures:c.measures }));
   });
+  window.__cifMap = [];
+  sections.forEach(sc=>sc.measures.forEach(m=>{ window.__cifMap.push(m._p); delete m._p; }));
   return { sections };
 }
-window.__cifChart = ()=> window.__cifOnly || buildChart(CIF);
+window.__cifChart = ()=>{ if(window.__cifOnly){ window.__cifMap = null; return window.__cifOnly; } return buildChart(CIF); };
 window.__cifChordOk = cifChordOk;
 window.__cifA = i=>{ const a = analyze(CIF.rows[i]); return JSON.stringify({ iv:a.intervals.map(v=>[Math.round(v.x0),Math.round(v.x1),v.b0&&v.b0.n,v.b1&&v.b1.n]), cas:a.cas, bounds:a.bounds.map(b=>[Math.round(b.x),b.n,b.rc]), ch:a.chords.map(c=>[c.text,Math.round(c.x0)]) }); };
 
@@ -11305,7 +11317,7 @@ function openCif(){
   renderAll(); snap();
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v62';
+const CIF_VER = 'v63';
 function closeCif(){ window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
