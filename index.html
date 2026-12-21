@@ -852,6 +852,19 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
   #printArea .bt-ink path[data-c="t"]{stroke:#000 !important;}
   #printArea .bt-ink path[data-c="v"]{stroke:#b23d6b !important;}
   #printArea .tab-block{break-inside:avoid;}
+  #printArea .cif-print{width:100%; --cif-font:'CroHand','Patrick Hand','Bradley Hand',cursive; font-family:var(--cif-font);}
+  #printArea .cif-print.f-clasica{--cif-font:'Gill Sans','Gill Sans MT','Gill Sans Nova',Calibri,'Trebuchet MS',var(--font-sans);}
+  #printArea .cif-print .cif-sec-x{display:none !important;}
+  #printArea .cif-print .cif-row{break-inside:avoid; border-bottom:1px solid #ccc !important;}
+  #printArea .cif-print .cif-sec{break-inside:avoid; break-after:avoid; background:#eee !important; border:0; border-bottom:1px solid #bbb !important; display:flex;}
+  #printArea .cif-print .cif-row-x, #printArea .cif-print .cif-strip, #printArea .cif-print .cif-start, #printArea .cif-print .cif-hlbox, #printArea .cif-print [data-delsec]{display:none !important;}
+  #printArea .cif-print svg path{stroke:#000 !important;}
+  #printArea .cif-print .cif-secmark, #printArea .cif-print .cif-badge{background:#000 !important; color:#fff !important; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  #printArea .cif-print .cif-secmark b, #printArea .cif-print .cif-badge b{background:#fff !important; color:#000 !important;}
+  #printArea .cif-print .cif-jmp, #printArea .cif-print .cif-end{background:#fff !important; border-color:#000 !important;}
+  #printArea .cif-print .cif-tbar{background:#000 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  #printArea .cif-print .cif-lab{color:#000 !important;}
+  @page{margin:12mm;}
 }
 
 #playChip{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(18px + env(safe-area-inset-bottom)); z-index:145; display:flex; align-items:center; gap:10px; background:var(--bg-elev); border:1px solid var(--border); border-radius:999px; padding:8px 10px 8px 20px; box-shadow:0 6px 24px rgba(0,0,0,.4);}
@@ -11620,7 +11633,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v79';
+const CIF_VER = 'v80';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
@@ -11649,11 +11662,23 @@ $('btnCifLine').addEventListener('click', ()=>{ CIF.rows.push({ k:'row', s:[] })
 $('btnCifSec').addEventListener('click', ()=>openSecSheet(null));
 $('btnCifErase').addEventListener('click', ()=>{ TOOL = TOOL === 'erase' ? 'pen' : 'erase'; $('btnCifErase').classList.toggle('primary', TOOL==='erase'); });
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca']];
+  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca'],['@pdf','📄 Exportar esta hoja a PDF']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
     closeSheet();
+    if(b.dataset.more === '@pdf'){
+      const song = SONG || {};
+      document.getElementById('printTitle').textContent = song.title || 'Sin título';
+      document.getElementById('printMeta').textContent = [song.artist, song.key ? 'Tonalidad: ' + song.key : '', song.bpm ? song.bpm + ' BPM' : '', song.capo ? 'Capo ' + song.capo : ''].filter(Boolean).join(' · ');
+      document.getElementById('printLyrics').innerHTML = '';
+      const rows = CIF.rows.map((r,i)=>({ r, i })).filter(o=> o.r.k === 'sec' || o.r.s.length || (o.r.typed && (o.r.typed.ch.length || o.r.typed.bars.length)));
+      document.getElementById('printChart').innerHTML = '<div class="cif-print' + (state.settings.cifFont === 'clasica' ? ' f-clasica' : '') + '">' + rows.map(o=>rowHtml(o.r, o.i)).join('') + '</div>';
+      const done = ()=>{ document.getElementById('printChart').innerHTML = ''; window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      setTimeout(()=>window.print(), 150);
+      return;
+    }
     if(b.dataset.more === '@order'){
       window.__cifOnly = null; const ch = window.__cifChart(), tl = window.__buildTimeline(ch, 0);
       const segs = []; let cur = null, lastSi = -1;
