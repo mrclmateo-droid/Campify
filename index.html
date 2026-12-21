@@ -7196,24 +7196,35 @@ function irealConvertChordToken(tok){
 // eighth-note auto-switch already rely on, so the padding here matches
 // exactly what's shown on screen.
 function irealConvertMeasureText(measure, quarterSlots, eighthSlots){
+  // iReal Pro dibuja 16 celdas por renglón: cada compás ocupa SIEMPRE 4 celdas
+  // (un acorde en su celda y espacios para las vacías), así 4 compases = 1 renglón.
   const text = (measure.text || '').trim();
-  if(!text) return ' '.repeat(Math.min(2, Math.max(1, quarterSlots)));
-  if(isMeasureSpecial(text)) return irealConvertChordToken(text);
-  const { slots } = measureToSlots(measure, 0, quarterSlots, eighthSlots);
-  // Capped at 2 padding spaces per chord (not the full cell width) — still
-  // enough visual separation that chords don't read as jammed together, but
-  // for a very long chart (several hundred measures) the full proportional
-  // padding balloons the exported link past what iOS will hand off intact
-  // to iReal Pro, silently truncating the song. See songExceedsIrealSafeLength().
-  return slots.map(slot=>{
-    if(slot.holds) return ' '.repeat(Math.min(2, Math.max(1, slot.span)));
-    // At least ONE trailing space always — that's the only delimiter iReal
-    // Pro's format has between adjacent chord symbols, so with span=1 (e.g.
-    // 4 distinct chords, one per beat) skipping it glues them into one
-    // unreadable token. Math.max(1, ...) guarantees that floor even when
-    // there's no extra width to pad for; wider spans still get more.
-    return irealConvertChordToken(slot.text) + ' '.repeat(Math.min(2, Math.max(1, slot.span - 1)));
-  }).join('');
+  const cells = ['', '', '', ''];
+  if(!text){ /* compás vacío */ }
+  else if(text === '%') cells[1] = 'x';
+  else if(isMeasureSpecial(text)) cells[0] = irealConvertChordToken(text);
+  else {
+    const { slots } = measureToSlots(measure, 0, quarterSlots, eighthSlots);
+    const n = slots.length || 1;
+    const att = slots.map((sl,i)=>({ sl, i })).filter(o=>!o.sl.holds && o.sl.text);
+    let prev = -1;
+    att.forEach((o,k)=>{
+      let c = Math.round(o.i * 4 / n);
+      c = Math.max(c, prev + 1); c = Math.min(c, 4 - (att.length - k));
+      cells[c] = irealConvertChordToken(o.sl.text); prev = c;
+    });
+  }
+  let out = '', lastChord = false;
+  cells.forEach(cl=>{ if(cl){ out += (lastChord ? ',' : '') + cl; lastChord = true; } else { out += ' '; lastChord = false; } });
+  // marcas de salto: Segno (S), Coda (Q) y los textos que iReal Pro entiende
+  const j = measure.jump || '';
+  const withText = t=>{ out = out.endsWith(' ') ? out.slice(0, -1) + '<' + t + '>' + ' ' : out + '<' + t + '>'; };   // el texto va sobre la última celda del compás
+  if(j === 'Segno') out = 'S' + out;
+  else if(j === 'Coda') out = 'Q' + out;
+  else if(j === 'Fine') withText('Fine');
+  else if(j === 'Al Coda') withText('To Coda');
+  else if(/^D\.[CS]\./.test(j)) withText(j);
+  return out;
 }
 function irealConvertKey(key){
   if(!key) return 'C';
@@ -7239,7 +7250,8 @@ function irealSectionToString(section, sectionIdx){
     s += irealConvertMeasureText(m, quarterSlots, eighthSlots);
     return s;
   });
-  return rehearsal + timeSigTok + openBar + repeatTag + parts.join('|') + closeBar;
+  const pad = (4 - ((section.measures||[]).length % 4)) % 4;   // que la sección siguiente arranque en renglón nuevo
+  return rehearsal + timeSigTok + openBar + repeatTag + parts.join('|') + closeBar + ' '.repeat(pad * 4);
 }
 function songToIrealUrl(song){
   const title = (song.title || 'Sin título').replace(/=/g, '');
@@ -7251,6 +7263,7 @@ function songToIrealUrl(song){
   const raw = [title, composer, style, key, 'n', progression].join('=');
   return 'irealbook://' + encodeURIComponent(raw);
 }
+window.__irealUrl = songToIrealUrl;
 function songToIrealHtml(song){
   const url = songToIrealUrl(song);
   const title = escapeHtml(song.title || 'Sin título');
@@ -11688,7 +11701,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v83';
+const CIF_VER = 'v84';
 function closeCif(){ if(PLAYER) cifPlayerMode(false); clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
