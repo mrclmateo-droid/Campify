@@ -926,14 +926,16 @@ body.stage-mode .present-play{display:none !important;}
 .cif-start{position:absolute; bottom:3px; background:#2f8f4e; color:#fff; font:700 2.1cqw/1 system-ui; padding:.25em .5em; border-radius:.4em; pointer-events:none; z-index:3;}
 .cif-jmp{position:absolute; top:2px; background:#fff; color:#14161a; border:2px solid #14161a; font:700 2.3cqw/1 var(--cif-font); padding:.2em .5em; border-radius:.4em; pointer-events:none; white-space:nowrap; z-index:3;}
 .cif-more-item{display:none !important;}
-.cif-secmark{position:absolute; top:0; transform:translateX(-2px); background:#14161a; color:#fff; font:600 2.6cqw/1 var(--cif-font); padding:.35em .7em; border-radius:0 0 .6em .6em; pointer-events:none; white-space:nowrap; z-index:3;}
+.cif-secmark{position:absolute; top:0; transform:translateX(-2px); background:#14161a; color:#fff; font:600 2.2cqw/1 var(--cif-font); padding:.3em .6em; border-radius:0 0 .6em .6em; pointer-events:none; white-space:nowrap; z-index:3;}
 .cif-secmark b{background:#fff; color:#14161a; border-radius:.3em; padding:0 .35em; margin-right:.35em;}
 .cif-hlbox{display:none; position:absolute; top:3%; bottom:3%; background:rgba(224,160,60,.28); border:2px solid #e0a03c; border-radius:8px; pointer-events:none; z-index:2;}
 .cif-hlbox.pl-hl{display:block;}
 .cif-strip{display:none; position:absolute; left:0; right:0; top:0; height:25.5%; background:rgba(224,160,60,.16); border-bottom:1px dashed rgba(180,120,30,.6); pointer-events:none;}
 #cifScreen.cas-on .cif-strip{display:block;}
 #btnCifCas.on{background:#e0a03c; color:#14161a;}
-.cif-rc{position:absolute; top:8%; font:700 3.4cqw/1 var(--cif-font); color:#14161a; pointer-events:none;}
+.cif-rc{position:absolute; top:75%; font:700 3.4cqw/1 var(--cif-font); color:#14161a; pointer-events:none; z-index:2;}
+.cif-row{background-image:linear-gradient(to bottom, transparent 72%, rgba(70,120,200,.07) 72%);}
+.cif-end.low{top:23%;}
 .cif-end{box-sizing:border-box;}
 .cif-tbar.dbl{width:5px; border-right:2px solid #14161a;}
 #btnCifOk{position:fixed; right:16px; bottom:calc(74px + env(safe-area-inset-bottom)); z-index:60; background:#2f8f4e; color:#fff; border:0; border-radius:34px; padding:12px 24px; font:800 24px/1 system-ui; box-shadow:0 4px 14px rgba(0,0,0,.35); display:flex; flex-direction:column; align-items:center; gap:2px;}
@@ -1695,7 +1697,7 @@ body.stage-mode .present-play{display:none !important;}
     <div class="cp-tempo"><button class="btn" id="cpSlow">−</button><span id="cpBpm">90</span><button class="btn" id="cpFast">+</button></div>
     <button class="btn" id="cpLoop" title="Repetir en bucle">🔁</button>
   </div>
-  <div class="hint" id="cifHelp">Escribí un renglón por línea. Una <b>raya alta</b> cierra el compás. <b>Pasar a la tabla</b> cambia la tinta reconocida por acordes grandes y podés seguir escribiendo. Para borrar usá la esponja 🧽; tocá un acorde grande para cambiarlo.</div>
+  <div class="hint" id="cifHelp">Escribí un renglón por línea. Una <b>raya alta</b> cierra el compás. <b>Pasar a la tabla</b> cambia la tinta reconocida por acordes grandes y podés seguir escribiendo. Debajo de la línea punteada se escribe cuántas veces se repite (2, 3…). Para borrar usá la esponja 🧽; tocá un acorde grande para cambiarlo.</div>
 </div>
 <div id="cifTrain" class="hidden">
   <div class="chart-editor-bar">
@@ -10829,6 +10831,25 @@ function analyzeRaw(row, inkOnly){
   const bars = [], dots = [], marks = [];
   const annot = strokes.filter(s=>s.ann);
   for(let k=strokes.length-1;k>=0;k--) if(strokes[k].ann) strokes.splice(k,1);
+  // zona de repeticiones: lo que se escribe debajo de la línea punteada (72 %) es el "×N" de la repetición, no un acorde
+  const rz = [];
+  for(let k=strokes.length-1;k>=0;k--){ const st = strokes[k]; if((st.bb.y0+st.bb.y1)/2 >= 0.74*RH && st.bb.y0 >= 0.6*RH && st.bb.h < 70 && st.bb.w < 120){ rz.push(st); strokes.splice(k,1); } }
+  const rcMarks = [];
+  if(rz.length){
+    rz.sort((p,q)=>p.bb.x0-q.bb.x0);
+    const gs = []; rz.forEach(st=>{ const g = gs[gs.length-1]; if(g && st.bb.x0 - g.x1 < 30){ g.st.push(st); g.x1 = Math.max(g.x1, st.bb.x1); } else gs.push({ st:[st], x0:st.bb.x0, x1:st.bb.x1 }); });
+    gs.forEach(g=>{
+      let d = null;
+      for(const take of [g.st.length, 2, 1]){
+        if(take > g.st.length || d) continue;
+        const sub = g.st.slice(g.st.length - take), r = recognizeGlyph(sub.map(q=>q.p), 60);
+        const o = (r.list || []).slice(0,6).find(q=>/^[2-9]$/.test(q.sym) && q.d <= 1.8);
+        if(o) d = +o.sym;
+      }
+      if(!d) d = 2;
+      rcMarks.push({ d, cx:(g.x0+g.x1)/2, ids:g.st.map(q=>q.i) });
+    });
+  }
   const cand = strokes.filter(s=> s.bb.h >= RH*0.6 && s.bb.w < s.bb.h*0.35);
   const others = strokes.filter(s=> !cand.includes(s) && !(s.bb.w >= 100 && s.bb.h <= 0.3*s.bb.w && (s.bb.y0+s.bb.y1)/2 < 72));   // la línea de una casilla no anula las rayas que toca
   strokes.forEach(s=>{
@@ -10999,9 +11020,14 @@ function analyzeRaw(row, inkOnly){
   { const ents = bars.map(st=>({ x:(st.bb.x0+st.bb.x1)/2 })).concat(...((row.typed && row.typed.bars) || []).map(b=> b.n>1 ? [{ x:b.x, rc:b.rc }, { x:b.x+8, rc:b.rc }] : [{ x:b.x }])).sort((a,b)=>a.x-b.x);
     ents.forEach(e=>{ const g = bounds[bounds.length-1]; if(g && e.x - g.xe < 40){ g.xe = e.x; g.cnt++; if(e.rc) g.rc = e.rc; } else bounds.push({ x:e.x, xe:e.x, cnt:1, rc:e.rc || 0 }); });
     bounds.forEach(b=>{ b.n = Math.min(2, b.cnt); });
+    rcMarks.forEach(m=>{
+      let best = null;
+      bounds.forEach(b=>{ const dd = Math.abs((b.x + b.xe)/2 - m.cx); if(!best || dd < best.dd) best = { b, dd }; });
+      if(best && best.dd < 220){ best.b.rc = m.d; best.b.n = 2; best.b.rcIds = (best.b.rcIds || []).concat(m.ids); }
+    });
     bounds.forEach(b=>{
-      if(b.n < 2) return;
-      const c = chords.find(c=> !c.typed && c.gl.length && c.gl.length <= 2 && c.x0 >= b.xe - 5 && c.x0 <= b.xe + 130 && (!c.ok || (c.gl.length === 2 && c.gl[0].isX)));
+      if(b.n < 2 || b.rcIds) return;
+      const c = chords.find(c=> !c.typed && c.gl.length && c.gl.length <= 2 && c.x0 >= b.xe - 5 && c.x0 <= b.xe + 130 && (c.gl.length === 2 && c.gl[0].isX));
       if(!c) return;
       const g = c.gl[c.gl.length-1], d = (g.list||[]).slice(0,6).map(o=>o.sym).find(y=>/^[2-9]$/.test(y));
       if(d){ b.rc = +d; b.rcChord = c; c.isRc = true; c.text = 'x' + d; c.ok = true; c.rc = +d; }
@@ -11232,12 +11258,12 @@ function typedHtml(text, x0, nextX){
 function labelsHtml(row){
   const a = analyze(row);
   const lastClosed = a.intervals.length ? a.intervals[a.intervals.length-1].x1 : 0;
-  const te = (row.typed && row.typed.end ? row.typed.end : []).map(e=>`<span class="cif-end" style="left:${e.x/10}%${e.w?`; width:${e.w/10}%`:''}">${escapeHtml(e.t)}</span>`).join('');
+  const te = (row.typed && row.typed.end ? row.typed.end : []).map(e=>`<span class="cif-end${((row.typed.sec || []).some(m=> Math.abs(m.x - e.x) <= 16)) ? ' low' : ''}" style="left:${e.x/10}%${e.w?`; width:${e.w/10}%`:''}">${escapeHtml(e.t)}</span>`).join('');
   const tsd = cifTsDisplay(), ri0 = CIF.rows.indexOf(row);
   const tsm = (row.typed && row.typed.sec ? row.typed.sec : []).map(m=>`<span class="cif-secmark" style="left:${m.x/10}%"><b>${escapeHtml(m.label||'A')}</b>${m.name?' '+escapeHtml(m.name):''}${tsd[ri0+':'+m.x] ? ' <i class="cif-tsm">'+escapeHtml(tsd[ri0+':'+m.x])+'</i>' : ''}${m.rep>1?' ×'+m.rep:''}</span>`).join('');
   const tjm = (row.typed && row.typed.jmp ? row.typed.jmp : []).map(m=>{ const v = a.intervals.find(q=> Math.abs(q.x0 - m.x) <= 14); const left = /^(Segno|Coda)$/.test(m.t); return `<span class="cif-jmp" style="${left || !v ? `left:${m.x/10}%` : `right:${(1000-v.x1+6)/10}%`}">${escapeHtml(m.t)}</span>`; }).join('');
   const tst = (window.__playStart && window.__playStart.ri != null) ? a.intervals.filter(v=>isStartAt(CIF.rows.indexOf(row), v.x0)).map(v=>`<span class="cif-start" style="left:${v.x0/10}%">▶ inicio</span>`).join('') : '';
-  const tb = tst + tjm + tsm + te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>=2?`<span class="cif-rc" style="${b.x > 880 ? `right:${(1000-b.x+12)/10}%` : `left:${(b.x+16)/10}%`}">×${b.rc}</span>`:''}`).join('');
+  const tb = tst + tjm + tsm + te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>=2?`<span class="cif-rc" style="right:${(1000-b.x+14)/10}%">×${b.rc}</span>`:''}`).join('');
   return tb + a.chords.map(c=>{
     if(c.typed){
       const nx = Math.min(1000, ...a.chords.filter(o=>o !== c && o.x0 > c.x0 + 4).map(o=>o.x0), ...a.bxs.filter(x=>x > c.x0 + 8));
@@ -12042,7 +12068,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v95';
+const CIF_VER = 'v96';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12253,7 +12279,7 @@ function commitSheet(){
         const x = Math.round(g.xs[0]);
         const nb = { x, n: g.xs.length > 1 ? 2 : 1 };
         const bd = a.bounds.find(b=> Math.abs(b.x - g.xs[0]) < 2 || (b.x <= g.xs[0] && b.xe >= g.xs[g.xs.length-1] - 1));
-        if(bd && bd.rc){ nb.rc = bd.rc; if(bd.rcChord) bd.rcChord.gl.forEach(gg=>gg.st.forEach(st=>remove.add(st.i))); }
+        if(bd && bd.rc){ nb.rc = bd.rc; nb.n = 2; if(bd.rcChord) bd.rcChord.gl.forEach(gg=>gg.st.forEach(st=>remove.add(st.i))); (bd.rcIds || []).forEach(i=>remove.add(i)); }
         const ex = row.typed.bars.find(b=>Math.abs(b.x - x) < 10);
         if(ex){ if(nb.n > ex.n) ex.n = nb.n; if(nb.rc) ex.rc = nb.rc; }
         else row.typed.bars.push(nb);

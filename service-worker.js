@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crochords-cache-v95';
+const CACHE_NAME = 'crochords-cache-v96';
 const ASSETS = [
   './index.html',
   './manifest.json',
