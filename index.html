@@ -11796,18 +11796,28 @@ function rhPropose(chart, opts, ki, rowsSet){
   const pcn = pc=> (flats ? NOTES_FLAT : NOTES_SHARP)[((pc%12)+12)%12];
   const map = window.__cifMap || [];
   const deg = ki.isMinor ? [3,5,7,8,10] : [2,4,5,7,9];
-  const out = []; let flat = 0, lastSec = -9;
+  const out = []; let lastSec = -9, lastMain = null;
   const all = [];
   chart.sections.forEach((sec,si)=> sec.measures.forEach((m,mi)=> all.push({ si, mi, m, flat: all.length })));
   const rootOf = tok=>{ const mm = (tok||'').match(CHORD_TOKEN_RE); return mm ? NOTE_INDEX[mm[1]+mm[2]] : undefined; };
   const firstChordOf = m=>{ const t = (m && !isMeasureSpecial((m.text||'').trim())) ? (m.text||'').trim().split(/\s+/).find(isChordToken) : null; return t || null; };
+  const ext = t=>{
+    const mm = t.match(CHORD_TOKEN_RE); if(!mm || mm[4]) return t;
+    const root = mm[1] + mm[2];
+    if(/^(maj7|M7)$/.test(mm[3])) return root + 'maj9';
+    if(mm[3] === 'm7') return root + 'm9';
+    if(mm[3] === '7') return root + '9';
+    return t;
+  };
   all.forEach((o,idx)=>{
     const p = map[o.flat], ri = p ? p[0] : null;
-    if(rowsSet && (ri == null || !rowsSet.has(ri))) return;
     const txt = (o.m.text || '').trim();
-    if(!txt || isMeasureSpecial(txt)) return;
-    let toks = txt.split(/\s+/);
-    const orig = toks.join(' ');
+    const isPct = txt === '%';
+    if(!txt || (isMeasureSpecial(txt) && !isPct)) return;
+    if(isPct && !lastMain) return;
+    const inScope = !rowsSet || (ri != null && rowsSet.has(ri));
+    let toks = isPct ? [lastMain] : txt.split(/\s+/);
+    const orig = txt;
     const roots = toks.map(rootOf);
     const nextTok = (k)=>{ if(k+1 < toks.length) return toks[k+1]; const nx = all[idx+1]; return nx ? firstChordOf(nx.m) : null; };
     if(opts.color) toks = toks.map(t=> isChordToken(t) ? reharmonizeToken(t, ki.tonic, ki.isMinor) : t);
@@ -11816,17 +11826,22 @@ function rhPropose(chart, opts, ki, rowsSet){
       const r = rootOf(t), nr = rootOf(nextTok(k)); if(r === undefined || nr === undefined) return t;
       return ((nr - r + 12) % 12 === 5) ? NOTES_FLAT[(r + 6) % 12] + '7' : t;
     });
+    if(opts.ext) toks = toks.map(t=> isChordToken(t) ? ext(t) : t);
+    const mainTok = toks.find(isChordToken) || lastMain;
     if(opts.sec && toks.filter(isChordToken).length === 1 && idx - lastSec > 1){
       const nxt = all[idx+1], nt = nxt ? firstChordOf(nxt.m) : null, tr = rootOf(nt), cr = roots.find(r=>r !== undefined);
       if(nt && tr !== undefined && cr !== undefined && tr !== cr){
         const d = (tr - ki.tonic + 12) % 12, dom = (tr + 7) % 12, cd = toks.findIndex(isChordToken);
         const curM = toks[cd].match(CHORD_TOKEN_RE);
-        if(deg.includes(d) && cr !== dom && !(curM && curM[3] === '7' && (tr - cr + 12) % 12 === 5)){
-          toks[cd] = toks[cd]; toks.splice(cd+1, 0, pcn(dom) + '7'); lastSec = idx;
+        if(deg.includes(d) && cr !== dom && !(curM && /^7|9$/.test(curM[3]) && (tr - cr + 12) % 12 === 5)){
+          toks.splice(cd+1, 0, pcn(dom) + '7'); if(inScope) lastSec = idx;
         }
       }
     }
-    const prop = toks.join(' ');
+    lastMain = mainTok;
+    if(!inScope) return;
+    // un "%" que no cambia se queda como está
+    const prop = (isPct && toks.length === 1) ? '%' : toks.join(' ');
     if(prop !== orig) out.push({ si:o.si, mi:o.mi, flat:o.flat, ri, orig, prop, on:true });
   });
   return out;
@@ -11840,7 +11855,7 @@ function openRehar(rows){
   if(!ki){ toast('No pude saber la tonalidad: poné una en Datos de la canción'); return; }
   const rowsSet = rows ? new Set(rows) : null;
   const map = (window.__cifMap || []).slice();
-  const opts = { color:true, sec:false, tri:false };
+  const opts = { color:true, ext:true, sec:false, tri:false };
   let props = [];
   const mkChart = ()=>{
     const c = JSON.parse(JSON.stringify(chart));
@@ -11856,10 +11871,10 @@ function openRehar(rows){
     const list = props.length ? Object.keys(byRow).map(ri=>`<div style="margin:10px 0 2px; font-weight:700; display:flex; align-items:center; gap:8px;">Línea ${lineNo[ri] || ''}
         <button class="btn small" data-line="${ri}" style="margin-left:auto;">quitar/poner todos</button></div>` +
         byRow[ri].map(p=>`<label style="display:flex; align-items:center; gap:10px; padding:7px 0; font-size:17px; border-bottom:1px solid var(--border);"><input type="checkbox" data-p="${props.indexOf(p)}" ${p.on?'checked':''} style="width:22px; height:22px;"><span style="color:var(--text-dim);">${escapeHtml(p.orig)}</span> → <b>${escapeHtml(p.prop)}</b></label>`).join('')).join('')
-      : '<div style="margin:14px 0; padding:12px; border-radius:10px; background:var(--bg-elev-2);"><b>No hay nada para cambiar con estas técnicas.</b><br>Probablemente tus acordes ya tienen séptima. Activá “Dominantes secundarias” o “Sustitución tritonal”, o tocá el preset jazz.</div>';
+      : '<div style="margin:14px 0; padding:12px; border-radius:10px; background:var(--bg-elev-2);"><b>No hay nada para cambiar con estas técnicas.</b><br>Si tus acordes ya tienen séptima, activá “Dominantes secundarias” o “Sustitución tritonal”, o tocá el preset jazz.</div>';
     openSheetHtml(`<h2>Rearmonizar</h2>
       <div class="hint">Tono: ${escapeHtml(NOTES_SHARP[ki.tonic])}${ki.isMinor?'m':''} · ${rows ? 'solo esta línea' : 'toda la canción'}. Se crea una copia: la original no se toca.</div>
-      <div style="margin:8px 0;">${cb('rhColor','Color: séptimas y mayores 7 según el tono',opts.color)}${cb('rhSec','Dominantes secundarias (antes del acorde que sigue)',opts.sec)}${cb('rhTri','Sustitución tritonal (V7 → bII7)',opts.tri)}</div>
+      <div style="margin:8px 0;">${cb('rhColor','Color: séptimas según el tono (acordes simples)',opts.color)}${cb('rhExt','Extensiones: maj7 → maj9, m7 → m9, 7 → 9',opts.ext)}${cb('rhSec','Dominantes secundarias (antes del acorde que sigue)',opts.sec)}${cb('rhTri','Sustitución tritonal (V7 → bII7)',opts.tri)}</div>
       <div style="display:flex; gap:8px; margin-bottom:6px;"><button class="btn small" id="rhSuave" style="flex:1;">Preset suave</button><button class="btn small" id="rhJazz" style="flex:1;">Preset jazz</button></div>
       <div class="hint">${props.length} compás${props.length===1?'':'es'} con cambios — destildá los que no te gusten</div>
       <div style="max-height:36vh; overflow-y:auto; -webkit-overflow-scrolling:touch;">${list}</div>
@@ -11867,10 +11882,11 @@ function openRehar(rows){
       <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="rhMake" style="flex:1;${props.length ? '' : ' opacity:.45;'}">Crear copia</button></div>`);
     const again = ()=>{ stopAll(); draw(); };
     $('rhColor').addEventListener('change', e=>{ opts.color = e.target.checked; again(); });
+    $('rhExt').addEventListener('change', e=>{ opts.ext = e.target.checked; again(); });
     $('rhSec').addEventListener('change', e=>{ opts.sec = e.target.checked; again(); });
     $('rhTri').addEventListener('change', e=>{ opts.tri = e.target.checked; again(); });
-    $('rhSuave').addEventListener('click', ()=>{ opts.color = true; opts.sec = false; opts.tri = false; again(); });
-    $('rhJazz').addEventListener('click', ()=>{ opts.color = true; opts.sec = true; opts.tri = true; again(); });
+    $('rhSuave').addEventListener('click', ()=>{ opts.color = true; opts.ext = true; opts.sec = false; opts.tri = false; again(); });
+    $('rhJazz').addEventListener('click', ()=>{ opts.color = true; opts.ext = true; opts.sec = true; opts.tri = true; again(); });
     document.querySelectorAll('#sheetBody [data-p]').forEach(x=> x.addEventListener('change', ()=>{ props[+x.dataset.p].on = x.checked; }));
     document.querySelectorAll('#sheetBody [data-line]').forEach(x=> x.addEventListener('click', ()=>{
       const g = byRow[x.dataset.line], on = !g.every(p=>p.on); g.forEach(p=>{ p.on = on; });
@@ -12026,7 +12042,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v94';
+const CIF_VER = 'v95';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
