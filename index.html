@@ -4352,7 +4352,10 @@ document.getElementById('btnChartModeToggle').addEventListener('click', ()=>{
 });
 document.getElementById('btnOpenChartEditor').addEventListener('click', openChartEditorScreen);
 document.getElementById('btnOpenChartEditorTop').addEventListener('click', openChartEditorScreen);
-document.getElementById('btnCloseChartEditor').addEventListener('click', closeChartEditorScreen);
+document.getElementById('btnCloseChartEditor').addEventListener('click', ()=>{
+  closeChartEditorScreen();
+  if(window.__cifBack && ui.appMode === 'cifrado'){ window.__cifBack = false; if(window.__cifPersist) window.__cifPersist(); setTimeout(()=>window.__openCifrado && window.__openCifrado(ui.editingSongId, false), 0); }
+});
 
 /* ---- fullscreen lyrics editor: reparents the ONE real #fLyrics textarea
    between the small form and this screen, rather than keeping a second
@@ -11767,13 +11770,14 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v88';
+const CIF_VER = 'v89';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   if(ui.appMode !== 'cifrado' || !ui.editingSongId) return;
   const song = state.songs.find(x=>x.id===ui.editingSongId); if(!song) return;
   try{ Object.assign(song, readEditorForm(), { updatedAt: todayISO() }); song.cif = CIF; saveState(); }catch(e){}
 }
+window.__cifPersist = cifPersist;
 window.__openCifrado = (id, asPlayer)=>{
   loadSongIntoEditor(id); switchView('editor'); openChartEditorScreen(); openCif();
   const song = state.songs.find(x=>x.id===id);
@@ -11801,6 +11805,7 @@ function cifGoMode(m){
   const txt = chart.sections.length ? chartToText(chart) : '';
   if(txt && !txt.includes('?')){ const t = $('fChartText'); t.value = txt; t.dispatchEvent(new Event('input')); window.__cifLast = txt; CIF.sig = chartToText(parseChartText(txt)); }
   cifSave(); closeCif();
+  if(ui.appMode === 'cifrado') window.__cifBack = true;
   if(m === 'texto') showChartTextMode(); else showChartGridMode();
 }
 $('btnCifModeTabla').addEventListener('click', ()=>cifGoMode('tabla'));
@@ -11834,11 +11839,31 @@ function cifPrint(sz){
   setTimeout(()=>window.print(), 150);
 }
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca'],['@pdf','📄 Exportar esta hoja a PDF']];
+  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@pdf','📄 Exportar esta hoja a PDF']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
     closeSheet();
+    if(b.dataset.more === '@info'){
+      const g = id=> escapeHtml(($(id) && $(id).value) || '');
+      openSheetHtml(`<h2>Datos de la canción</h2>
+        <div class="field"><label>Nombre</label><input type="text" id="ciTitle" value="${g('fTitle')}"></div>
+        <div class="field"><label>Artista</label><input type="text" id="ciArtist" value="${g('fArtist')}"></div>
+        <div style="display:flex; gap:10px;"><div class="field" style="flex:1;"><label>Tono</label><input type="text" id="ciKey" value="${g('fKey')}" placeholder="Am, C…"></div>
+        <div class="field" style="flex:1;"><label>BPM</label><input type="number" id="ciBpm" value="${g('fBpm')}" placeholder="96"></div>
+        <div class="field" style="flex:1;"><label>Capo</label><input type="number" id="ciCapo" value="${g('fCapo')}" placeholder="0"></div></div>
+        <div class="field"><label>Notas</label><input type="text" id="ciNotes" value="${g('fNotes')}"></div>
+        <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="ciOk" style="flex:1;">Guardar</button></div>`);
+      $('sheetCancel').addEventListener('click', closeSheet);
+      $('ciOk').addEventListener('click', ()=>{
+        [['fTitle','ciTitle'],['fArtist','ciArtist'],['fKey','ciKey'],['fBpm','ciBpm'],['fCapo','ciCapo'],['fNotes','ciNotes']].forEach(([f,c])=>{ $(f).value = $(c).value.trim(); });
+        $('cifSong').textContent = $('fTitle').value || 'Nueva canción';
+        closeSheet(); cifPersist(); if(ui.appMode !== 'cifrado'){ /* en los otros modos se guarda con Guardar */ }
+        try{ cpRefresh(); }catch(e){}
+        toast('Datos guardados');
+      });
+      return;
+    }
     if(b.dataset.more === '@pdf'){
       const sz = state.settings.cifPdf || 's2';
       const opt = (v,l,d)=>`<button class="btn${sz === v ? ' primary' : ''}" data-sz="${v}" style="text-align:left; padding:14px 16px; width:100%; margin-bottom:8px;"><b>${l}</b><br><small style="opacity:.75">${d}</small></button>`;
