@@ -11856,7 +11856,7 @@ function openRehar(rows){
     const list = props.length ? Object.keys(byRow).map(ri=>`<div style="margin:10px 0 2px; font-weight:700; display:flex; align-items:center; gap:8px;">Línea ${lineNo[ri] || ''}
         <button class="btn small" data-line="${ri}" style="margin-left:auto;">quitar/poner todos</button></div>` +
         byRow[ri].map(p=>`<label style="display:flex; align-items:center; gap:10px; padding:7px 0; font-size:17px; border-bottom:1px solid var(--border);"><input type="checkbox" data-p="${props.indexOf(p)}" ${p.on?'checked':''} style="width:22px; height:22px;"><span style="color:var(--text-dim);">${escapeHtml(p.orig)}</span> → <b>${escapeHtml(p.prop)}</b></label>`).join('')).join('')
-      : '<div class="hint" style="margin:14px 0;">Con estas técnicas no hay nada para cambiar en esta parte. Probá activar otra.</div>';
+      : '<div style="margin:14px 0; padding:12px; border-radius:10px; background:var(--bg-elev-2);"><b>No hay nada para cambiar con estas técnicas.</b><br>Probablemente tus acordes ya tienen séptima. Activá “Dominantes secundarias” o “Sustitución tritonal”, o tocá el preset jazz.</div>';
     openSheetHtml(`<h2>Rearmonizar</h2>
       <div class="hint">Tono: ${escapeHtml(NOTES_SHARP[ki.tonic])}${ki.isMinor?'m':''} · ${rows ? 'solo esta línea' : 'toda la canción'}. Se crea una copia: la original no se toca.</div>
       <div style="margin:8px 0;">${cb('rhColor','Color: séptimas y mayores 7 según el tono',opts.color)}${cb('rhSec','Dominantes secundarias (antes del acorde que sigue)',opts.sec)}${cb('rhTri','Sustitución tritonal (V7 → bII7)',opts.tri)}</div>
@@ -11864,7 +11864,7 @@ function openRehar(rows){
       <div class="hint">${props.length} compás${props.length===1?'':'es'} con cambios — destildá los que no te gusten</div>
       <div style="max-height:36vh; overflow-y:auto; -webkit-overflow-scrolling:touch;">${list}</div>
       <div style="display:flex; gap:8px; margin:10px 0 4px;"><button class="btn" id="rhPlayO" style="flex:1;">▶ Original</button><button class="btn" id="rhPlayN" style="flex:1;">▶ Propuesta</button><button class="btn" id="rhStop" style="flex:none;">■</button></div>
-      <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="rhMake" style="flex:1;">Crear copia</button></div>`);
+      <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="rhMake" style="flex:1;${props.length ? '' : ' opacity:.45;'}">Crear copia</button></div>`);
     const again = ()=>{ stopAll(); draw(); };
     $('rhColor').addEventListener('change', e=>{ opts.color = e.target.checked; again(); });
     $('rhSec').addEventListener('change', e=>{ opts.sec = e.target.checked; again(); });
@@ -11884,7 +11884,7 @@ function openRehar(rows){
     $('rhMake').addEventListener('click', ()=>{
       stopAll();
       const accepted = props.filter(p=>p.on);
-      if(!accepted.length){ toast('No hay cambios tildados'); return; }
+      if(!accepted.length){ toast(props.length ? 'Tildá al menos un compás para crear la copia' : 'No hay nada para cambiar con esas técnicas: probá activar “Dominantes secundarias” o “tritonal”'); return; }
       const src = state.songs.find(x=>x.id===ui.editingSongId); if(!src) return;
       const nc = mkChart();
       const copy = Object.assign({}, src, { id:uid(), title:(src.title || 'Canción') + ' (rearmonizada)', updatedAt: todayISO(), chordChart: nc,
@@ -12026,7 +12026,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v93';
+const CIF_VER = 'v94';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
