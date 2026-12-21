@@ -2899,7 +2899,39 @@ function deleteSongsWithUndo(ids){
    VIEW SWITCHING
    ============================================================ */
 const views = ['library','tracklists','compositor','editor','present','settings'];
-function switchView(v){
+/* ---- cambios sin guardar en el editor: preguntar antes de irse ---- */
+function edSnap(){ try{ return JSON.stringify(readEditorForm()); }catch(e){ return ''; } }
+function edMarkBase(){
+  const s = ui.editingSongId ? state.songs.find(x=>x.id===ui.editingSongId) : null;
+  ui.edBase = { form: edSnap(), cif: s && s.cif ? JSON.stringify(s.cif) : null, id: ui.editingSongId || null };
+}
+function edIsDirty(){
+  if(!ui.edBase) return false;
+  if((ui.editingSongId || null) !== ui.edBase.id) return false;
+  if(edSnap() !== ui.edBase.form) return true;
+  const s = ui.editingSongId ? state.songs.find(x=>x.id===ui.editingSongId) : null;
+  return !!(ui.edBase.cif && s && s.cif && JSON.stringify(s.cif) !== ui.edBase.cif);
+}
+function edAskLeave(go){
+  openSheetHtml(`<h2>¿Guardar los cambios?</h2><div class="hint" style="margin:6px 0 14px;">Hiciste cambios en esta canción que todavía no guardaste.</div>
+    <div class="sheet-actions" style="flex-wrap:wrap; gap:8px;">
+      <button class="btn primary" id="edLvSave" style="flex:1 1 100%;">Guardar</button>
+      <button class="btn danger" id="edLvDiscard" style="flex:1;">Descartar</button>
+      <button class="btn ghost" id="edLvStay" style="flex:1;">Seguir editando</button>
+    </div>`);
+  document.getElementById('edLvStay').addEventListener('click', closeSheet);
+  document.getElementById('edLvSave').addEventListener('click', ()=>{ closeSheet(); document.getElementById('btnEdSave').click(); go(); });
+  document.getElementById('edLvDiscard').addEventListener('click', ()=>{
+    closeSheet();
+    const s = ui.editingSongId ? state.songs.find(x=>x.id===ui.editingSongId) : null;
+    if(s && ui.edBase){ if(ui.edBase.cif) s.cif = JSON.parse(ui.edBase.cif); else delete s.cif; }
+    saveState();
+    if(ui.editingSongId) loadSongIntoEditor(ui.editingSongId); else newSong();
+    go();
+  });
+}
+function switchView(v, force){
+  if(!force && ui.view === 'editor' && v !== 'editor' && edIsDirty()){ edAskLeave(()=>switchView(v, true)); return; }
   if(v === 'present'){
     openPresent();
     return;
@@ -3134,6 +3166,7 @@ function newSong(){
   updateChartPreview();
   updateAudioAttachUI();
   document.getElementById('fTitle').focus();
+  edMarkBase();
 }
 
 function loadSongIntoEditor(id){
@@ -3164,6 +3197,7 @@ function loadSongIntoEditor(id){
     updateCompFavoriteButton(s.favorite);
     renderCompRecordingsList(s);
   }
+  edMarkBase();
 }
 function updateCompFavoriteButton(isFav){
   const btn = document.getElementById('btnCompFavorite');
@@ -4354,7 +4388,7 @@ document.getElementById('btnOpenChartEditor').addEventListener('click', openChar
 document.getElementById('btnOpenChartEditorTop').addEventListener('click', openChartEditorScreen);
 document.getElementById('btnCloseChartEditor').addEventListener('click', ()=>{
   closeChartEditorScreen();
-  if(window.__cifBack && ui.appMode === 'cifrado'){ window.__cifBack = false; if(window.__cifPersist) window.__cifPersist(); setTimeout(()=>window.__openCifrado && window.__openCifrado(ui.editingSongId, false), 0); }
+  if(window.__cifBack && ui.appMode === 'cifrado'){ window.__cifBack = false; setTimeout(()=>window.__openCifrado && window.__openCifrado(ui.editingSongId, false, true), 0); }
 });
 
 /* ---- fullscreen lyrics editor: reparents the ONE real #fLyrics textarea
@@ -9397,7 +9431,8 @@ document.getElementById('btnPickModeBajista').addEventListener('click', ()=>choo
 document.getElementById('btnPickModeCifrado').addEventListener('click', ()=>chooseAppMode('cifrado'));
 document.getElementById('btnPickModeCompositor').addEventListener('click', ()=>chooseAppMode('compositor'));
 document.getElementById('btnBrandHome').addEventListener('click', ()=>{
-  document.getElementById('modePickerScreen').classList.remove('hidden');
+  const go = ()=> document.getElementById('modePickerScreen').classList.remove('hidden');
+  if(ui.view === 'editor' && edIsDirty()) edAskLeave(go); else go();
 });
 
 /* ============================================================
@@ -11770,16 +11805,17 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v89';
+const CIF_VER = 'v90';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
+  return; // ahora se pregunta al salir (¿guardar los cambios?)
   if(ui.appMode !== 'cifrado' || !ui.editingSongId) return;
   const song = state.songs.find(x=>x.id===ui.editingSongId); if(!song) return;
   try{ Object.assign(song, readEditorForm(), { updatedAt: todayISO() }); song.cif = CIF; saveState(); }catch(e){}
 }
 window.__cifPersist = cifPersist;
-window.__openCifrado = (id, asPlayer)=>{
-  loadSongIntoEditor(id); switchView('editor'); openChartEditorScreen(); openCif();
+window.__openCifrado = (id, asPlayer, keep)=>{
+  if(!keep) loadSongIntoEditor(id); switchView('editor'); openChartEditorScreen(); openCif();
   const song = state.songs.find(x=>x.id===id);
   const has = song && ((song.chordChart && song.chordChart.sections && song.chordChart.sections.length) || (CIF.rows && CIF.rows.some(r=>r.k==='row' && ((r.s && r.s.length) || (r.typed && r.typed.ch && r.typed.ch.length)))));
   if(asPlayer && has) cifPlayerMode(true);
@@ -11819,8 +11855,11 @@ $('btnCifCopy').addEventListener('click', ()=>{
   snap(); cifSave(); renderAll(); toast('Línea copiada');
 });
 $('btnCloseCif').addEventListener('click', ()=>{
-  execPend(); cifSave(); closeCif();
-  if(ui.appMode === 'cifrado'){ closeChartEditorScreen(); switchView('library'); renderLibrary(); }
+  execPend(); cifSave();
+  if(ui.appMode !== 'cifrado'){ closeCif(); return; }
+  clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
+  const leave = ()=>{ closeCif(); closeChartEditorScreen(); switchView('library', true); renderLibrary(); };
+  if(edIsDirty()) edAskLeave(leave); else leave();
 });
 $('btnCifUndo').addEventListener('click', ()=>{ if(SI > 0){ SI--; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
 $('btnCifRedo').addEventListener('click', ()=>{ if(SI < STACK.length-1){ SI++; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
