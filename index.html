@@ -10296,6 +10296,10 @@ function stop(){
   refreshButtons();
 }
 async function start(){
+  try{ await startInner(); }
+  catch(err){ console.error(err); try{ stop(); }catch(e2){} toast('No pude empezar la reproducción: ' + ((err && err.message) || err)); }
+}
+async function startInner(){
   const src = source();
   if(!src || !src.chart || !(src.chart.sections||[]).some(s=>(s.measures||[]).length)){ toast('Primero armá la tabla de acordes'); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -11650,7 +11654,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v81';
+const CIF_VER = 'v82';
 function closeCif(){ clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
