@@ -11056,7 +11056,7 @@ function buildChart(cif){
     let beats = timeSigSlots(sec.ts || '4/4').quarterSlots;
     const a = analyze(r);
     const marks = (r.typed && r.typed.sec) || [];
-    const withCh = a.intervals.map(iv=>({ iv, inB: a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && c.text && !c.isRc; }) })).filter(o=>o.inB.length);
+    const withCh = a.intervals.map(iv=>({ iv, inB: a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && c.text && !c.isRc; }) })).filter(o=>o.inB.length || secMarkOf(r.typed && r.typed.blk, o.iv));
     withCh.forEach(({iv, inB}, wk)=>{
       const mk0 = secMarkOf(marks, iv);
       if(mk0){ mk(mk0.label || 'A', mk0.name || '', mk0.rep || 0, mk0.ts || '', mk0.strum || ''); beats = timeSigSlots(sec.ts || '4/4').quarterSlots; }
@@ -11065,7 +11065,7 @@ function buildChart(cif){
       const cs = a.cas.find(c=> casCovers(c, iv));
       const em = cs ? { t: cs.num } : endOf(r.typed && r.typed.end, iv);
       const jm = secMarkOf(r.typed && r.typed.jmp, iv);
-      sec.L.push({ ri, jump: jm ? jm.t : null, x0:iv.x0, x1:iv.x1, text: barText(inB, iv, beats), ending: em ? String(em.t).replace('.','') : null,
+      sec.L.push({ ri, jump: jm ? jm.t : null, x0:iv.x0, x1:iv.x1, text: inB.length ? barText(inB, iv, beats) : '', ending: em ? String(em.t).replace('.','') : null,
         open: !!(iv.b0 && iv.b0.n >= 2), close: (tl.n >= 2 && !(withCh[wk+1] && secMarkOf(marks, withCh[wk+1].iv))) ? (tl.rc || 2) : 0 });
     });
   });
@@ -11108,7 +11108,7 @@ function chartSlotsOf(m, ts){
   return items;
 }
 function layoutTyped(bars, w){
-  const L = 20, out = { ch:[], bars:[], end:[], sec:[], jmp:[] };
+  const L = 20, out = { ch:[], bars:[], end:[], sec:[], jmp:[], blk:[] };
   for(let k=0; k<=bars.length; k++){
     const l = k > 0 ? bars[k-1] : null, r = k < bars.length ? bars[k] : null;
     const n = Math.max(l ? (l.n1||1) : 1, r ? (r.n0||1) : 1);
@@ -11118,6 +11118,7 @@ function layoutTyped(bars, w){
   }
   bars.forEach((b,k)=>{
     const bx0 = L + k*w;
+    if(b.blank && !b.items.length) out.blk.push({ x:Math.round(bx0) });
     if(b.jmp) out.jmp.push({ x:Math.round(bx0), t:b.jmp });
     if(b.sec) out.sec.push({ x:Math.round(bx0), label:b.sec.label, name:b.sec.name || '', ts:b.sec.ts || '', rep:b.sec.rep || 0, strum:b.sec.strum || '' });
     b.items.forEach(it=>{
@@ -11140,7 +11141,7 @@ function cifFromChart(chart){
     let closeIdx = -1;
     if(N){ M.forEach((m,i)=>{ if(m.ending === '1') closeIdx = i; }); if(closeIdx < 0) closeIdx = M.length - 1; }
     for(let i=0; i<M.length; i+=4){
-      const bars = M.slice(i, i+4).map((m,k)=>({ items:chartSlotsOf(m, sec.timeSig), end:m.ending || null, jmp:m.jump || null,
+      const bars = M.slice(i, i+4).map((m,k)=>({ items:chartSlotsOf(m, sec.timeSig), blank: !(m.text||'').trim(), end:m.ending || null, jmp:m.jump || null,
         n0: (N && i+k === 0) ? 2 : 1, n1: (N && i+k === closeIdx) ? 2 : 1, rc1: (N >= 2 && i+k === closeIdx) ? N : 0 }));
       rows.push({ k:'row', s:[], typed:layoutTyped(bars, 240) });
     }
@@ -11164,7 +11165,10 @@ function relayoutRow(row, ts){
   const civ = a.intervals.filter(iv=> a.chords.some(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; }));
   a.intervals.forEach(iv=>{
     const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; });
-    if(!cs.length) return;
+    if(!cs.length){
+      if(secMarkOf(row.typed.blk, iv)){ const tb = tailOf(a, a.intervals, a.intervals.indexOf(iv)); bars.push({ items:[], blank:true, sec:secMarkOf(row.typed.sec, iv), jmp:null, end:null, n0: iv.b0 ? iv.b0.n : 1, n1: tb.n, rc1: tb.n > 1 ? tb.rc : 0 }); }
+      return;
+    }
     const tl = tailOf(a, civ, civ.indexOf(iv));
     const bw = Math.max(1, iv.x1 - iv.x0), used = new Set(), items = [];
     const base0 = Math.min(...cs.map(c=>c.x0)), org = (cs.length === 1 || base0 - iv.x0 < 0.4*bw) ? base0 : iv.x0;
@@ -11520,6 +11524,7 @@ function openFixSheet(ri, key){
     <button type="button" class="btn small" id="cifFixListen" style="margin-bottom:10px;">▶ Escuchar este compás</button>
     <button type="button" class="btn small" id="cifFixFrom" style="margin-bottom:10px;">▶ Tocar desde este compás (y dejarlo como inicio)</button>${window.__playStart ? '<button type="button" class="btn small" id="cifFixNoStart" style="margin-bottom:10px;">Quitar el inicio marcado</button>' : ''}
     <button type="button" class="btn small" id="cifFixJump" style="margin-bottom:10px;">𝄋 Marca de salto (D.C., D.S., Coda…)</button>
+    <button type="button" class="btn small" id="cifFixMeas" style="margin-bottom:10px;">🧩 Compás: insertar, copiar, unir, repetir, eliminar…</button>
     <div class="sheet-actions">
       <button class="btn danger" id="cifFixDel">Borrar</button>
       <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
@@ -11527,6 +11532,7 @@ function openFixSheet(ri, key){
   const inp = $('cifFixIn');
   document.querySelectorAll('#sheetBody [data-add]').forEach(b=> b.addEventListener('click', ()=>{ inp.value += b.dataset.add; inp.focus(); }));
   document.querySelectorAll('#sheetBody [data-set]').forEach(b=> b.addEventListener('click', ()=>{ inp.value = b.dataset.set; }));
+  $('cifFixMeas').addEventListener('click', ()=>{ const cx = (c.x0 + c.x1)/2; closeSheet(); openMeasureTools(ri, cx); });
   $('cifFixListen').addEventListener('click', ()=>{
     const cx = (c.x0 + c.x1) / 2, iv = a.intervals.find(v=> cx >= v.x0 && cx < v.x1);
     const inB = iv ? a.chords.filter(o=>{ const m = (o.x0+o.x1)/2; return m >= iv.x0 && m < iv.x1 && o.text && !o.isRc; }) : [c];
@@ -11572,6 +11578,7 @@ function cifFlatOf(ri, x0){
   const map = window.__cifMap || [];
   return map.findIndex(p=> p && p[0] === ri && Math.abs(p[1] - x0) <= 14);
 }
+window.__rbf = ri=>{ const r = rowBarsFull(ri); return JSON.stringify({ ivs:r.ivs.map(v=>[Math.round(v.x0),Math.round(v.x1)]), bars:r.bars.map(b=>b.items.map(i=>i.text)) }); };
 window.__cifFlatOf = (ri,x0)=>cifFlatOf(ri,x0);
 function playFromIv(ri, x0){
   const f = cifFlatOf(ri, x0);
@@ -11658,6 +11665,7 @@ function openEmptySheet(ri, iv){
   openSheetHtml(`<h2>Compás vacío</h2>
     <div style="display:flex; gap:8px; margin:10px 0;">${btn('N.C.','N.C.')}${btn('%','%  repetir')}</div>
     <button class="btn small" id="cifEmptyJump" style="margin-bottom:8px;">Marca de salto (D.C., D.S., Coda…)</button>
+    <button class="btn small" id="cifEmptyMeas" style="margin-bottom:8px;">🧩 Compás: insertar, copiar, unir, repetir, eliminar…</button>
     <div class="hint">O escribí el acorde</div>
     <div class="field"><input type="text" id="cifEmptyIn" autocapitalize="off" autocorrect="off" spellcheck="false" style="font-size:26px;"></div>
     <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="cifEmptyOk" style="flex:1;">Listo</button></div>`);
@@ -11670,10 +11678,109 @@ function openEmptySheet(ri, iv){
     closeSheet(); snap(); cifSave(); renderRowAt(ri); updateInfo();
   };
   $('cifEmptyJump').addEventListener('click', ()=>{ closeSheet(); openJumpSheet(ri, iv.x0); });
+  $('cifEmptyMeas').addEventListener('click', ()=>{ closeSheet(); openMeasureTools(ri, iv.x0 + 20); });
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-t]').forEach(b=> b.addEventListener('click', ()=>put(b.dataset.t)));
   $('cifEmptyOk').addEventListener('click', ()=>put(freeNormToken($('cifEmptyIn').value.trim())));
   setTimeout(()=>$('cifEmptyIn').focus(), 80);
+}
+
+/* ---- herramientas de compás en la hoja: insertar, borrar, copiar, unir, repetir ---- */
+function rowBarsFull(ri){
+  const row = CIF.rows[ri], a = analyze(row), beats = timeSigSlots(tsOfRow(ri)).quarterSlots, ivs = a.intervals, bars = [];
+  ivs.forEach((iv,k)=>{
+    const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; });
+    const tl = tailOf(a, ivs, k), bw = Math.max(1, iv.x1 - iv.x0), used = new Set(), items = [];
+    const base0 = cs.length ? Math.min(...cs.map(c=>c.x0)) : 0, org = (cs.length === 1 || base0 - iv.x0 < 0.4*bw) ? base0 : iv.x0;
+    cs.forEach(c=>{
+      let sl, tot;
+      if(c.ref.sl != null){ sl = c.ref.sl; tot = c.ref.tot; }
+      else { tot = beats; sl = Math.max(0, Math.min(tot-1, Math.round(((c.x0 - org) / Math.max(1, iv.x1 - org)) * tot))); }
+      while(used.has(sl) && sl < tot-1) sl++;
+      used.add(sl); items.push({ text:c.text, sl, tot });
+    });
+    const em = endOf(row.typed.end, iv), sm = secMarkOf(row.typed.sec, iv), jm = secMarkOf(row.typed.jmp, iv);
+    bars.push({ items, blank: !cs.length && !!secMarkOf(row.typed.blk, iv), sec: sm, jmp: jm ? jm.t : null, end: em ? em.t.replace('.','') : null, n0: iv.b0 ? iv.b0.n : 1, n1: tl.n, rc1: tl.n > 1 ? tl.rc : 0 });
+  });
+  return { bars, ivs, beats };
+}
+function putBars(ri, bars){
+  // hasta 4 compases por línea: lo que sobra pasa al principio de la línea siguiente (o a una nueva)
+  if(!bars.length){ if(CIF.rows.filter(r=>r.k==='row').length > 1){ CIF.rows.splice(ri, 1); return; } bars = [{ items:[], blank:true, n0:1, n1:1, rc1:0 }]; }
+  const keep = bars.slice(0, 4), over = bars.slice(4);
+  CIF.rows[ri].typed = layoutTyped(keep, 240);
+  if(!over.length) return;
+  const nx = CIF.rows[ri+1];
+  if(nx && nx.k === 'row' && nx.typed && !nx.s.length && !(nx.typed.sec || []).some(m=>m.x < 40 && false)){
+    putBars(ri+1, over.concat(rowBarsFull(ri+1).bars));
+  } else {
+    CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], 240) });
+    putBars(ri+1, over);
+  }
+}
+const cloneItems = items=> items.map(it=>({ text:it.text, sl:it.sl, tot:it.tot }));
+function openMeasureTools(ri, x0){
+  execPend(); cancelPend(true);
+  if(CIF.rows.some(r=>r.k==='row' && r.s && r.s.length)){ const n = commitSheet(); if(n) snap(); renderAll(); toast('Pasé lo que escribiste a acordes: tocá el compás otra vez'); return; }
+  const row = CIF.rows[ri];
+  if(!row){ return; }
+  const { bars, ivs, beats } = rowBarsFull(ri);
+  const k = ivs.findIndex(iv=> x0 >= iv.x0 - 14 && x0 < iv.x1);
+  if(k < 0){ toast('No encontré ese compás'); return; }
+  const b = bars[k];
+  const prevBar = ()=>{
+    if(k > 0) return bars[k-1];
+    for(let j=ri-1; j>=0; j--){ const r = CIF.rows[j]; if(r.k === 'row' && r.typed && !r.s.length){ const pb = rowBarsFull(j).bars; if(pb.length) return pb[pb.length-1]; } }
+    return null;
+  };
+  const btn = (id,l)=>`<button class="btn" id="${id}" style="text-align:left; padding:14px 16px; font-size:16px; width:100%; margin-bottom:8px;">${l}</button>`;
+  openSheetHtml(`<h2>Este compás</h2><div style="margin:10px 0;">
+    ${btn('mtBefore','＋ Compás vacío antes')}${btn('mtAfter','＋ Compás vacío después')}
+    ${btn('mtCopy','⧉ Copiar los acordes del compás anterior acá')}
+    ${btn('mtRep','🔁 Repetir este compás… (×N)')}
+    ${btn('mtMerge','⇢ Unir con el siguiente (quedan los dos acordes en uno)')}
+    ${btn('mtLine','☰ Repetir esta línea (la duplica abajo)')}
+    ${btn('mtDel','🗑 Eliminar este compás')}
+    </div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>`);
+  $('sheetCancel').addEventListener('click', closeSheet);
+  const finish = msg=>{ closeSheet(); snap(); cifSave(); renderAll(); if(msg) toast(msg); };
+  const empty = ()=>({ items:[], blank:true, n0:1, n1:1, rc1:0 });
+  $('mtBefore').addEventListener('click', ()=>{ const nb = empty(); if(b.sec){ nb.sec = b.sec; b.sec = null; } bars.splice(k, 0, nb); putBars(ri, bars); finish('Compás agregado'); });
+  $('mtAfter').addEventListener('click', ()=>{ const nb = empty(); nb.n1 = b.n1; nb.rc1 = b.rc1; b.n1 = 1; b.rc1 = 0; bars.splice(k+1, 0, nb); putBars(ri, bars); finish('Compás agregado'); });
+  $('mtCopy').addEventListener('click', ()=>{
+    const pb = prevBar(); if(!pb || !pb.items.length){ toast('No hay un compás anterior con acordes'); return; }
+    b.items = cloneItems(pb.items); putBars(ri, bars); finish('Compás copiado');
+  });
+  $('mtRep').addEventListener('click', ()=>{
+    if(!b.items.length){ toast('Este compás está vacío'); return; }
+    openSheetHtml(`<h2>Repetir este compás</h2><div class="hint">¿Cuántas veces en total?</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin:12px 0;">${[2,3,4,5,6,8].map(n=>`<button class="btn" data-n="${n}" style="flex:1 1 28%; font-size:20px; padding:14px 0;">×${n}</button>`).join('')}</div>
+      <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button></div>`);
+    $('sheetCancel').addEventListener('click', closeSheet);
+    document.querySelectorAll('#sheetBody [data-n]').forEach(x=> x.addEventListener('click', ()=>{
+      const n = +x.dataset.n, copies = []; for(let i=1; i<n; i++) copies.push({ items:cloneItems(b.items), n0:1, n1:1, rc1:0 });
+      if(copies.length){ const last = copies[copies.length-1]; last.n1 = b.n1; last.rc1 = b.rc1; b.n1 = 1; b.rc1 = 0; }
+      bars.splice(k+1, 0, ...copies); putBars(ri, bars); finish('Compás repetido ×' + n);
+    }));
+  });
+  $('mtMerge').addEventListener('click', ()=>{
+    const nx = bars[k+1]; if(!nx){ toast('No hay un compás siguiente en esta línea'); return; }
+    const all = [...b.items, ...nx.items], tot = b.items[0] ? b.items[0].tot : beats;
+    b.items = all.map((it,i)=>({ text:it.text, sl: Math.min(tot-1, Math.round(i*tot/Math.max(1, all.length))), tot }));
+    b.n1 = nx.n1; b.rc1 = nx.rc1; if(!b.end && nx.end) b.end = nx.end; if(!b.jmp && nx.jmp) b.jmp = nx.jmp;
+    bars.splice(k+1, 1); putBars(ri, bars); finish('Compases unidos');
+  });
+  $('mtLine').addEventListener('click', ()=>{
+    const cp = JSON.parse(JSON.stringify(row)); cp.s = [];
+    if(cp.typed){ cp.typed.sec = []; cp.typed.jmp = []; }
+    CIF.rows.splice(ri+1, 0, cp); finish('Línea repetida');
+  });
+  $('mtDel').addEventListener('click', ()=>{
+    const nx = bars[k+1];
+    if(b.sec && nx && !nx.sec) nx.sec = b.sec;
+    if(k > 0){ bars[k-1].n1 = Math.max(bars[k-1].n1, b.n1); if(b.rc1) bars[k-1].rc1 = b.rc1; }
+    bars.splice(k, 1); putBars(ri, bars); finish('Compás eliminado');
+  });
 }
 function openMarkSheet(ri, kind, idx){
   const row = CIF.rows[ri], T = row.typed;
@@ -11805,7 +11912,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v91';
+const CIF_VER = 'v92';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
