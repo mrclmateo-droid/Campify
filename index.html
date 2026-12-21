@@ -11740,6 +11740,7 @@ function openMeasureTools(ri, x0){
     ${btn('mtRep','🔁 Repetir este compás… (×N)')}
     ${btn('mtMerge','⇢ Unir con el siguiente (quedan los dos acordes en uno)')}
     ${btn('mtLine','☰ Repetir esta línea (la duplica abajo)')}
+    ${btn('mtRh','🎼 Rearmonizar esta línea (crea una copia)')}
     ${btn('mtDel','🗑 Eliminar este compás')}
     </div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>`);
   $('sheetCancel').addEventListener('click', closeSheet);
@@ -11775,12 +11776,125 @@ function openMeasureTools(ri, x0){
     if(cp.typed){ cp.typed.sec = []; cp.typed.jmp = []; }
     CIF.rows.splice(ri+1, 0, cp); finish('Línea repetida');
   });
+  $('mtRh').addEventListener('click', ()=>{ closeSheet(); openRehar([ri]); });
   $('mtDel').addEventListener('click', ()=>{
     const nx = bars[k+1];
     if(b.sec && nx && !nx.sec) nx.sec = b.sec;
     if(k > 0){ bars[k-1].n1 = Math.max(bars[k-1].n1, b.n1); if(b.rc1) bars[k-1].rc1 = b.rc1; }
     bars.splice(k, 1); putBars(ri, bars); finish('Compás eliminado');
   });
+}
+
+/* ---- Rearmonizar desde la hoja: color, dominantes secundarias, sustitución tritonal; revisión compás por compás ---- */
+function rhKeyOf(chart){
+  let ki = parseKeyLabel(($('fKey') && $('fKey').value || '').trim());
+  if(!ki){ try{ ki = parseKeyLabel(detectKeyFromChords(extractChordsFromChart(chart))); }catch(e){} }
+  return ki;
+}
+function rhPropose(chart, opts, ki, rowsSet){
+  const flats = [5,10,3,8,1].includes(ki.isMinor ? (ki.tonic+3)%12 : ki.tonic);
+  const pcn = pc=> (flats ? NOTES_FLAT : NOTES_SHARP)[((pc%12)+12)%12];
+  const map = window.__cifMap || [];
+  const deg = ki.isMinor ? [3,5,7,8,10] : [2,4,5,7,9];
+  const out = []; let flat = 0, lastSec = -9;
+  const all = [];
+  chart.sections.forEach((sec,si)=> sec.measures.forEach((m,mi)=> all.push({ si, mi, m, flat: all.length })));
+  const rootOf = tok=>{ const mm = (tok||'').match(CHORD_TOKEN_RE); return mm ? NOTE_INDEX[mm[1]+mm[2]] : undefined; };
+  const firstChordOf = m=>{ const t = (m && !isMeasureSpecial((m.text||'').trim())) ? (m.text||'').trim().split(/\s+/).find(isChordToken) : null; return t || null; };
+  all.forEach((o,idx)=>{
+    const p = map[o.flat], ri = p ? p[0] : null;
+    if(rowsSet && (ri == null || !rowsSet.has(ri))) return;
+    const txt = (o.m.text || '').trim();
+    if(!txt || isMeasureSpecial(txt)) return;
+    let toks = txt.split(/\s+/);
+    const orig = toks.join(' ');
+    const roots = toks.map(rootOf);
+    const nextTok = (k)=>{ if(k+1 < toks.length) return toks[k+1]; const nx = all[idx+1]; return nx ? firstChordOf(nx.m) : null; };
+    if(opts.color) toks = toks.map(t=> isChordToken(t) ? reharmonizeToken(t, ki.tonic, ki.isMinor) : t);
+    if(opts.tri) toks = toks.map((t,k)=>{
+      const mm = t.match(CHORD_TOKEN_RE); if(!mm || mm[3] !== '7' || mm[4]) return t;
+      const r = rootOf(t), nr = rootOf(nextTok(k)); if(r === undefined || nr === undefined) return t;
+      return ((nr - r + 12) % 12 === 5) ? NOTES_FLAT[(r + 6) % 12] + '7' : t;
+    });
+    if(opts.sec && toks.filter(isChordToken).length === 1 && idx - lastSec > 1){
+      const nxt = all[idx+1], nt = nxt ? firstChordOf(nxt.m) : null, tr = rootOf(nt), cr = roots.find(r=>r !== undefined);
+      if(nt && tr !== undefined && cr !== undefined && tr !== cr){
+        const d = (tr - ki.tonic + 12) % 12, dom = (tr + 7) % 12, cd = toks.findIndex(isChordToken);
+        const curM = toks[cd].match(CHORD_TOKEN_RE);
+        if(deg.includes(d) && cr !== dom && !(curM && curM[3] === '7' && (tr - cr + 12) % 12 === 5)){
+          toks[cd] = toks[cd]; toks.splice(cd+1, 0, pcn(dom) + '7'); lastSec = idx;
+        }
+      }
+    }
+    const prop = toks.join(' ');
+    if(prop !== orig) out.push({ si:o.si, mi:o.mi, flat:o.flat, ri, orig, prop, on:true });
+  });
+  return out;
+}
+function openRehar(rows){
+  execPend(); cancelPend(true);
+  if(CIF.rows.some(r=>r.k==='row' && r.s && r.s.length)){ const n = commitSheet(); if(n) snap(); renderAll(); }
+  let chart; try{ chart = buildChart(CIF); }catch(e){ chart = null; }
+  if(!chart || !chart.sections.length){ toast('Todavía no hay acordes para rearmonizar'); return; }
+  const ki = rhKeyOf(chart);
+  if(!ki){ toast('No pude saber la tonalidad: poné una en Datos de la canción'); return; }
+  const rowsSet = rows ? new Set(rows) : null;
+  const map = (window.__cifMap || []).slice();
+  const opts = { color:true, sec:false, tri:false };
+  let props = [];
+  const mkChart = ()=>{
+    const c = JSON.parse(JSON.stringify(chart));
+    props.filter(p=>p.on).forEach(p=>{ c.sections[p.si].measures[p.mi].text = p.prop; });
+    return c;
+  };
+  const stopAll = ()=>{ try{ if(window.__plStop) window.__plStop(); }catch(e){} window.__cifOnly = null; };
+  const draw = ()=>{
+    props = rhPropose(chart, opts, ki, rowsSet);
+    const byRow = {}; props.forEach(p=>{ (byRow[p.ri] = byRow[p.ri] || []).push(p); });
+    const lineNo = {}; let n = 0; CIF.rows.forEach((r,i)=>{ if(r.k === 'row'){ n++; lineNo[i] = n; } });
+    const cb = (id,l,on)=>`<label style="display:flex; align-items:center; gap:8px; padding:6px 0; font-size:16px;"><input type="checkbox" id="${id}" ${on?'checked':''} style="width:22px; height:22px;"> ${l}</label>`;
+    const list = props.length ? Object.keys(byRow).map(ri=>`<div style="margin:10px 0 2px; font-weight:700; display:flex; align-items:center; gap:8px;">Línea ${lineNo[ri] || ''}
+        <button class="btn small" data-line="${ri}" style="margin-left:auto;">quitar/poner todos</button></div>` +
+        byRow[ri].map(p=>`<label style="display:flex; align-items:center; gap:10px; padding:7px 0; font-size:17px; border-bottom:1px solid var(--border);"><input type="checkbox" data-p="${props.indexOf(p)}" ${p.on?'checked':''} style="width:22px; height:22px;"><span style="color:var(--text-dim);">${escapeHtml(p.orig)}</span> → <b>${escapeHtml(p.prop)}</b></label>`).join('')).join('')
+      : '<div class="hint" style="margin:14px 0;">Con estas técnicas no hay nada para cambiar en esta parte. Probá activar otra.</div>';
+    openSheetHtml(`<h2>Rearmonizar</h2>
+      <div class="hint">Tono: ${escapeHtml(NOTES_SHARP[ki.tonic])}${ki.isMinor?'m':''} · ${rows ? 'solo esta línea' : 'toda la canción'}. Se crea una copia: la original no se toca.</div>
+      <div style="margin:8px 0;">${cb('rhColor','Color: séptimas y mayores 7 según el tono',opts.color)}${cb('rhSec','Dominantes secundarias (antes del acorde que sigue)',opts.sec)}${cb('rhTri','Sustitución tritonal (V7 → bII7)',opts.tri)}</div>
+      <div style="display:flex; gap:8px; margin-bottom:6px;"><button class="btn small" id="rhSuave" style="flex:1;">Preset suave</button><button class="btn small" id="rhJazz" style="flex:1;">Preset jazz</button></div>
+      <div class="hint">${props.length} compás${props.length===1?'':'es'} con cambios — destildá los que no te gusten</div>
+      <div style="max-height:36vh; overflow-y:auto; -webkit-overflow-scrolling:touch;">${list}</div>
+      <div style="display:flex; gap:8px; margin:10px 0 4px;"><button class="btn" id="rhPlayO" style="flex:1;">▶ Original</button><button class="btn" id="rhPlayN" style="flex:1;">▶ Propuesta</button><button class="btn" id="rhStop" style="flex:none;">■</button></div>
+      <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="rhMake" style="flex:1;">Crear copia</button></div>`);
+    const again = ()=>{ stopAll(); draw(); };
+    $('rhColor').addEventListener('change', e=>{ opts.color = e.target.checked; again(); });
+    $('rhSec').addEventListener('change', e=>{ opts.sec = e.target.checked; again(); });
+    $('rhTri').addEventListener('change', e=>{ opts.tri = e.target.checked; again(); });
+    $('rhSuave').addEventListener('click', ()=>{ opts.color = true; opts.sec = false; opts.tri = false; again(); });
+    $('rhJazz').addEventListener('click', ()=>{ opts.color = true; opts.sec = true; opts.tri = true; again(); });
+    document.querySelectorAll('#sheetBody [data-p]').forEach(x=> x.addEventListener('change', ()=>{ props[+x.dataset.p].on = x.checked; }));
+    document.querySelectorAll('#sheetBody [data-line]').forEach(x=> x.addEventListener('click', ()=>{
+      const g = byRow[x.dataset.line], on = !g.every(p=>p.on); g.forEach(p=>{ p.on = on; });
+      document.querySelectorAll('#sheetBody [data-p]').forEach(i=>{ i.checked = props[+i.dataset.p].on; });
+    }));
+    const play = c=>{ stopAll(); window.__cifOnly = c; setTimeout(()=>document.getElementById('btnChartPlay').click(), 30); };
+    $('rhPlayO').addEventListener('click', ()=>play(JSON.parse(JSON.stringify(chart))));
+    $('rhPlayN').addEventListener('click', ()=>play(mkChart()));
+    $('rhStop').addEventListener('click', stopAll);
+    $('sheetCancel').addEventListener('click', ()=>{ stopAll(); closeSheet(); });
+    $('rhMake').addEventListener('click', ()=>{
+      stopAll();
+      const accepted = props.filter(p=>p.on);
+      if(!accepted.length){ toast('No hay cambios tildados'); return; }
+      const src = state.songs.find(x=>x.id===ui.editingSongId); if(!src) return;
+      const nc = mkChart();
+      const copy = Object.assign({}, src, { id:uid(), title:(src.title || 'Canción') + ' (rearmonizada)', updatedAt: todayISO(), chordChart: nc,
+        lyrics: opts.color ? reharmonizeLyricsText(src.lyrics, ki.tonic, ki.isMinor) : src.lyrics, key: src.key || (NOTES_SHARP[ki.tonic] + (ki.isMinor ? 'm' : '')) });
+      delete copy.cif;
+      state.songs.push(copy); saveState(); renderLibrary(); closeSheet();
+      toast('Creé “' + copy.title + '” con ' + accepted.length + ' cambio' + (accepted.length===1?'':'s') + '. La encontrás en la lista.');
+    });
+  };
+  draw();
 }
 function openMarkSheet(ri, kind, idx){
   const row = CIF.rows[ri], T = row.typed;
@@ -11912,7 +12026,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v92';
+const CIF_VER = 'v93';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -11985,11 +12099,12 @@ function cifPrint(sz){
   setTimeout(()=>window.print(), 150);
 }
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@pdf','📄 Exportar esta hoja a PDF']];
+  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
     closeSheet();
+    if(b.dataset.more === '@rehar'){ openRehar(null); return; }
     if(b.dataset.more === '@transpose'){
       execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
       if(!(($('fChartText').value || '').trim())){ toast('Todavía no hay acordes para cambiar de tono'); return; }
