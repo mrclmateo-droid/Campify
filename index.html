@@ -976,6 +976,10 @@ body.stage-mode .present-play{display:none !important;}
       <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M3 10h18"/></svg>
       <div><div class="t">Modo músico</div><div class="a">Todo: acordes, editor, exportar</div></div>
     </button>
+    <button type="button" class="mode-picker-btn" id="btnPickModeCifrado">
+      <svg viewBox="0 0 24 24"><path d="M4 19h16M6 15V8m6 7V5m6 10v-6"/><path d="M4 5h16" stroke-dasharray="2 3"/></svg>
+      <div><div class="t">Modo cifrado</div><div class="a">La hoja de acordes: tocar, leer y escribir con el lápiz</div></div>
+    </button>
     <button type="button" class="mode-picker-btn" id="btnPickModeBajista">
       <svg viewBox="0 0 24 24"><path d="M3 8h18M3 12h18M3 16h18M7 5v14M13 5v14"/></svg>
       <div><div class="t">Modo bajista</div><div class="a">Tabs de bajo con lápiz, y los acordes de siempre</div></div>
@@ -3062,6 +3066,7 @@ function renderLibrary(){
       state.settings.lastSongId = card.dataset.id;
       ui.activeTracklistId = null;
       saveState();
+      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__openCifrado(card.dataset.id, true); return; }
       openPresent(card.dataset.id);
     };
     card.addEventListener('click', open);
@@ -3070,6 +3075,7 @@ function renderLibrary(){
   grid.querySelectorAll('.song-card-edit').forEach(btn=>{
     btn.addEventListener('click', e=>{
       e.stopPropagation(); // don't also trigger the card's "open presentation" click
+      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__openCifrado(btn.dataset.editId, false); return; }
       loadSongIntoEditor(btn.dataset.editId);
       switchView('editor');
     });
@@ -3099,7 +3105,10 @@ document.getElementById('libFilterArtist').addEventListener('change', e=>{ libSt
 document.getElementById('libFilterKey').addEventListener('change', e=>{ libState.key = e.target.value; renderLibrary(); });
 document.getElementById('libFilterBpm').addEventListener('change', e=>{ libState.bpm = e.target.value; renderLibrary(); });
 document.getElementById('libFilterContent').addEventListener('change', e=>{ libState.content = e.target.value; renderLibrary(); });
-document.getElementById('btnNewFromLib').addEventListener('click', ()=>{ newSong(); switchView('editor'); });
+document.getElementById('btnNewFromLib').addEventListener('click', ()=>{
+  if(ui.appMode === 'cifrado' && window.__newCifrado){ window.__newCifrado(); return; }
+  newSong(); switchView('editor');
+});
 
 /* ============================================================
    EDITOR VIEW
@@ -9374,6 +9383,7 @@ function chooseAppMode(mode){
   document.body.classList.toggle('mode-cantante', mode === 'cantante');
   document.body.classList.toggle('mode-compositor', mode === 'compositor');
   document.body.classList.toggle('mode-bajista', mode === 'bajista');
+  document.body.classList.toggle('mode-cifrado', mode === 'cifrado');
   document.getElementById('modePickerScreen').classList.add('hidden');
   init();
   if(mode === 'compositor') switchView('compositor');
@@ -9381,6 +9391,7 @@ function chooseAppMode(mode){
 document.getElementById('btnPickModeCantante').addEventListener('click', ()=>chooseAppMode('cantante'));
 document.getElementById('btnPickModeMusico').addEventListener('click', ()=>chooseAppMode('musico'));
 document.getElementById('btnPickModeBajista').addEventListener('click', ()=>chooseAppMode('bajista'));
+document.getElementById('btnPickModeCifrado').addEventListener('click', ()=>chooseAppMode('cifrado'));
 document.getElementById('btnPickModeCompositor').addEventListener('click', ()=>chooseAppMode('compositor'));
 document.getElementById('btnBrandHome').addEventListener('click', ()=>{
   document.getElementById('modePickerScreen').classList.remove('hidden');
@@ -11148,7 +11159,7 @@ function autoSync(){
   let cur = ''; try{ cur = chartToText(parseChartText(t.value || '')); }catch(e){}
   if(cur === chartToText(parseChartText(txt))) return;
   t.value = txt; t.dispatchEvent(new Event('input'));
-  window.__cifLast = txt; CIF.sig = chartToText(parseChartText(txt)); cifSave();
+  window.__cifLast = txt; CIF.sig = chartToText(parseChartText(txt)); cifSave(); cifPersist();
 }
 function snap(){
   const s = JSON.stringify(CIF.rows);
@@ -11756,8 +11767,32 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v87';
-function closeCif(){ if(PLAYER) cifPlayerMode(false); clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
+const CIF_VER = 'v88';
+/* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
+function cifPersist(){
+  if(ui.appMode !== 'cifrado' || !ui.editingSongId) return;
+  const song = state.songs.find(x=>x.id===ui.editingSongId); if(!song) return;
+  try{ Object.assign(song, readEditorForm(), { updatedAt: todayISO() }); song.cif = CIF; saveState(); }catch(e){}
+}
+window.__openCifrado = (id, asPlayer)=>{
+  loadSongIntoEditor(id); switchView('editor'); openChartEditorScreen(); openCif();
+  const song = state.songs.find(x=>x.id===id);
+  const has = song && ((song.chordChart && song.chordChart.sections && song.chordChart.sections.length) || (CIF.rows && CIF.rows.some(r=>r.k==='row' && ((r.s && r.s.length) || (r.typed && r.typed.ch && r.typed.ch.length)))));
+  if(asPlayer && has) cifPlayerMode(true);
+};
+window.__newCifrado = ()=>{
+  const t = (window.prompt('Nombre de la canción') || '').trim(); if(!t) return;
+  const a = (window.prompt('Artista (opcional)') || '').trim();
+  const song = { id:uid(), title:t, artist:a, key:'', bpm:'', capo:'', transpose:0, updatedAt: todayISO(), status:'terminada', tags:[], favorite:false, recordings:[], deletedAt:null, lyrics:'', notes:'', youtube:'' };
+  state.songs.push(song); saveState(); renderLibrary();
+  window.__openCifrado(song.id, false);
+};
+$('cifSong').addEventListener('click', ()=>{
+  if(ui.appMode !== 'cifrado' || !ui.editingSongId) return;
+  const cur = $('fTitle').value || '', t = (window.prompt('Nombre de la canción', cur) || '').trim(); if(!t || t === cur) return;
+  $('fTitle').value = t; $('cifSong').textContent = t; cifPersist(); renderLibrary();
+});
+function closeCif(){ cifPersist(); if(PLAYER) cifPlayerMode(false); clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
   execPend(); cancelPend(true);
@@ -11778,7 +11813,10 @@ $('btnCifCopy').addEventListener('click', ()=>{
   if(at < 0){ CIF.rows.push(cp); } else CIF.rows[at] = cp;
   snap(); cifSave(); renderAll(); toast('Línea copiada');
 });
-$('btnCloseCif').addEventListener('click', ()=>{ execPend(); cifSave(); closeCif(); });
+$('btnCloseCif').addEventListener('click', ()=>{
+  execPend(); cifSave(); closeCif();
+  if(ui.appMode === 'cifrado'){ closeChartEditorScreen(); switchView('library'); renderLibrary(); }
+});
 $('btnCifUndo').addEventListener('click', ()=>{ if(SI > 0){ SI--; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
 $('btnCifRedo').addEventListener('click', ()=>{ if(SI < STACK.length-1){ SI++; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
 $('btnCifLine').addEventListener('click', ()=>{ CIF.rows.push({ k:'row', s:[] }); snap(); cifSave(); renderAll(); $('cifPageWrap').scrollTop = 1e6; });
@@ -11916,7 +11954,7 @@ function commitSheet(){
 $('btnCifOk').addEventListener('click', ()=>$('btnCifApply').click());
 let PLAYER = false;
 function cifPlayerMode(on){
-  PLAYER = on; $('cifScreen').classList.toggle('cif-player', on);
+  PLAYER = on; $('cifScreen').classList.toggle('cif-player', on); $('cpExit').textContent = ui.appMode === 'cifrado' ? '✏️ Editar' : '✕ Salir';
   if(on){ execPend(); cancelPend(true); const n = commitSheet(); if(n) snap(); cifSave(); window.__cifOnly = null; renderAll(); cpRefresh(); }
   else { try{ document.getElementById('btnChartPlay') && PL_STOP(); }catch(e){} if(RD.on) rdStop(); if(FIT) fitMode(false); renderAll(); }
 }
