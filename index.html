@@ -946,6 +946,10 @@ body.stage-mode .present-play{display:none !important;}
 #cifScreen.cif-player .chart-editor-bar button:not(#btnCloseCif){display:none !important;}
 #cifScreen.cif-player #btnCifOk, #cifScreen.cif-player #cifHelp, #cifScreen.cif-player .cif-row-x, #cifScreen.cif-player .cif-sec-x, #cifScreen.cif-player .cif-strip, #cifScreen.cif-player #cifTrainHint{display:none !important;}
 #cifScreen.cif-player #cifPage{padding-bottom:30vh;}
+#cifScreen.cif-fit #cifPage{max-width:none; padding:4px 8px 4px; column-count:var(--fitn,1); column-gap:14px;}
+#cifScreen.cif-fit .cif-row, #cifScreen.cif-fit .cif-sec{break-inside:avoid;} #cifScreen.cif-fit .cif-sec{break-after:avoid; padding:4px 10px; font-size:13px;}
+#cifScreen.cif-fit #cifPageWrap{overflow-y:auto;} #cifPlayerBar #cpFit.primary{background:var(--accent); color:var(--accent-ink);}
+#cifScreen.cif-fit #cifPlayerBar #cpRead, #cifScreen.cif-fit #cifPlayerBar .cp-rspd{display:none;}
 #cifScreen.cif-player .cif-lab{pointer-events:none;}
 #cifHelp{padding:8px 14px calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--bg-elev); font-size:12px;}
 #cifTrainHint{padding:8px 14px; background:color-mix(in srgb, var(--accent) 14%, transparent); cursor:pointer;}
@@ -1679,6 +1683,7 @@ body.stage-mode .present-play{display:none !important;}
   <button id="btnCifOk" title="Pasar la tinta reconocida a la tabla">✓ OK<small>a la tabla</small></button>
   <div id="cifPlayerBar">
     <button class="btn" id="cpExit">✕ Salir</button>
+    <button class="btn" id="cpFit" title="Ver toda la canción en una sola pantalla">🔍 Ver todo</button>
     <button class="btn" id="cpRead" title="Bajar solo para ir leyendo, sin sonido">📜 Leer</button>
     <div class="cp-tempo cp-rspd"><button class="btn" id="cpRSlow">−</button><span id="cpRVal" title="velocidad de bajada">30</span><button class="btn" id="cpRFast">+</button></div>
     <button class="btn" id="cpTop" title="Detener y volver al principio">⏮</button>
@@ -11751,7 +11756,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v86';
+const CIF_VER = 'v87';
 function closeCif(){ if(PLAYER) cifPlayerMode(false); clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
@@ -11913,12 +11918,30 @@ let PLAYER = false;
 function cifPlayerMode(on){
   PLAYER = on; $('cifScreen').classList.toggle('cif-player', on);
   if(on){ execPend(); cancelPend(true); const n = commitSheet(); if(n) snap(); cifSave(); window.__cifOnly = null; renderAll(); cpRefresh(); }
-  else { try{ document.getElementById('btnChartPlay') && PL_STOP(); }catch(e){} if(RD.on) rdStop(); renderAll(); }
+  else { try{ document.getElementById('btnChartPlay') && PL_STOP(); }catch(e){} if(RD.on) rdStop(); if(FIT) fitMode(false); renderAll(); }
 }
 const PL_STOP = ()=>{ const b = document.querySelector('#btnCifPlay'); if(window.__plStop) window.__plStop(); };
 function cpRefresh(){ rdSpeed(0); $('cpBpm').textContent = window.__plBpm(0); $('cpLoop').classList.toggle('primary', window.__plLoop(false)); }
 $('btnCifPlayer').addEventListener('click', ()=>cifPlayerMode(true));
 $('cpExit').addEventListener('click', ()=>cifPlayerMode(false));
+/* ---- ver todo: toda la canción en una sola pantalla (solo lectura) ---- */
+let FIT = false;
+function fitLayout(){
+  const sc = $('cifScreen'), w = $('cifPageWrap'), pg = $('cifPage');
+  if(!FIT) return;
+  const H = w.clientHeight; let pick = 6;
+  for(let n=1; n<=6; n++){ pg.style.setProperty('--fitn', n); if(pg.offsetHeight <= H){ pick = n; break; } }
+  pg.style.setProperty('--fitn', pick); w.scrollTop = 0;
+}
+function fitMode(on){
+  FIT = on; $('cifScreen').classList.toggle('cif-fit', on);
+  $('cpFit').classList.toggle('primary', on); $('cpFit').textContent = on ? '↔ Normal' : '🔍 Ver todo';
+  if(on){ if(typeof rdStop === 'function' && RD.on) rdStop(); setTimeout(fitLayout, 30); }
+  else $('cifPage').style.removeProperty('--fitn');
+}
+$('cpFit').addEventListener('click', ()=>fitMode(!FIT));
+window.addEventListener('resize', ()=>{ if(FIT) setTimeout(fitLayout, 120); });
+window.addEventListener('orientationchange', ()=>{ if(FIT) setTimeout(fitLayout, 300); });
 /* ---- leer: baja sola y en silencio, como el modo en vivo ---- */
 const RD = { on:false, raf:0, last:null, acc:0, hold:false };
 function rdSpeed(d){ const st = state.settings; let v = typeof st.scrollSpeed === 'number' ? st.scrollSpeed : 30; if(d){ v = Math.max(8, Math.min(80, v + d)); st.scrollSpeed = v; saveState(); } $('cpRVal').textContent = v; return v; }
