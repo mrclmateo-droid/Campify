@@ -940,7 +940,7 @@ body.stage-mode .present-play{display:none !important;}
 #btnCifOk small{font:600 11px/1 system-ui; opacity:.9;}
 #btnCifOk:active{transform:scale(.96);}
 #cifPlayerBar{display:none; position:fixed; left:0; right:0; bottom:0; z-index:70; gap:10px; align-items:center; justify-content:center; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:var(--bg-elev); border-top:1px solid var(--border);}
-#cifPlayerBar .btn{font-size:20px; padding:12px 20px;}
+#cifPlayerBar{flex-wrap:wrap;} #cifPlayerBar .btn{font-size:20px; padding:12px 20px;} #cifPlayerBar .cp-rspd{display:none;} #cifPlayerBar.reading .cp-rspd{display:flex;} #cifPlayerBar.reading .cp-tempo:not(.cp-rspd), #cifPlayerBar.reading #cpLoop{display:none;} #cifPlayerBar #cpRead.primary{background:var(--accent); color:var(--accent-ink);}
 #cifPlayerBar .cp-tempo{display:flex; align-items:center; gap:8px; font-size:20px; font-weight:700;} #cifPlayerBar .cp-tempo span{min-width:48px; text-align:center;}
 #cifScreen.cif-player #cifPlayerBar{display:flex;}
 #cifScreen.cif-player .chart-editor-bar button:not(#btnCloseCif){display:none !important;}
@@ -1679,6 +1679,8 @@ body.stage-mode .present-play{display:none !important;}
   <button id="btnCifOk" title="Pasar la tinta reconocida a la tabla">✓ OK<small>a la tabla</small></button>
   <div id="cifPlayerBar">
     <button class="btn" id="cpExit">✕ Salir</button>
+    <button class="btn" id="cpRead" title="Bajar solo para ir leyendo, sin sonido">📜 Leer</button>
+    <div class="cp-tempo cp-rspd"><button class="btn" id="cpRSlow">−</button><span id="cpRVal" title="velocidad de bajada">30</span><button class="btn" id="cpRFast">+</button></div>
     <button class="btn" id="cpTop" title="Detener y volver al principio">⏮</button>
     <button class="btn primary play-btn" id="cpPlay">▶</button>
     <div class="cp-tempo"><button class="btn" id="cpSlow">−</button><span id="cpBpm">90</span><button class="btn" id="cpFast">+</button></div>
@@ -11749,7 +11751,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v85';
+const CIF_VER = 'v86';
 function closeCif(){ if(PLAYER) cifPlayerMode(false); clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
@@ -11911,13 +11913,45 @@ let PLAYER = false;
 function cifPlayerMode(on){
   PLAYER = on; $('cifScreen').classList.toggle('cif-player', on);
   if(on){ execPend(); cancelPend(true); const n = commitSheet(); if(n) snap(); cifSave(); window.__cifOnly = null; renderAll(); cpRefresh(); }
-  else { try{ document.getElementById('btnChartPlay') && PL_STOP(); }catch(e){} renderAll(); }
+  else { try{ document.getElementById('btnChartPlay') && PL_STOP(); }catch(e){} if(RD.on) rdStop(); renderAll(); }
 }
 const PL_STOP = ()=>{ const b = document.querySelector('#btnCifPlay'); if(window.__plStop) window.__plStop(); };
-function cpRefresh(){ $('cpBpm').textContent = window.__plBpm(0); $('cpLoop').classList.toggle('primary', window.__plLoop(false)); }
+function cpRefresh(){ rdSpeed(0); $('cpBpm').textContent = window.__plBpm(0); $('cpLoop').classList.toggle('primary', window.__plLoop(false)); }
 $('btnCifPlayer').addEventListener('click', ()=>cifPlayerMode(true));
 $('cpExit').addEventListener('click', ()=>cifPlayerMode(false));
-$('cpPlay').addEventListener('click', ()=>$('btnCifPlay').click());
+/* ---- leer: baja sola y en silencio, como el modo en vivo ---- */
+const RD = { on:false, raf:0, last:null, acc:0, hold:false };
+function rdSpeed(d){ const st = state.settings; let v = typeof st.scrollSpeed === 'number' ? st.scrollSpeed : 30; if(d){ v = Math.max(8, Math.min(80, v + d)); st.scrollSpeed = v; saveState(); } $('cpRVal').textContent = v; return v; }
+function rdTick(ts){
+  if(!RD.on) return;
+  const w = $('cifPageWrap');
+  if(RD.last != null && !RD.hold){
+    RD.acc += rdSpeed(0) * (ts - RD.last) / 1000; w.scrollTop = RD.acc;
+    if(w.scrollTop + w.clientHeight >= w.scrollHeight - 2){ rdStop(); toast('Llegó al final'); return; }
+  } else if(RD.hold) RD.acc = w.scrollTop;
+  RD.last = ts; RD.raf = requestAnimationFrame(rdTick);
+}
+function rdStart(){
+  if(window.__plStop) window.__plStop();
+  RD.on = true; RD.last = null; RD.acc = $('cifPageWrap').scrollTop;
+  $('cpRead').classList.add('primary'); $('cpRead').textContent = '⏸ Leer'; $('cifPlayerBar').classList.add('reading'); rdSpeed(0);
+  RD.raf = requestAnimationFrame(rdTick);
+}
+function rdStop(){
+  RD.on = false; cancelAnimationFrame(RD.raf);
+  $('cpRead').classList.remove('primary'); $('cpRead').textContent = '📜 Leer'; $('cifPlayerBar').classList.remove('reading');
+}
+window.__rdStop = rdStop;
+$('cpRead').addEventListener('click', ()=> RD.on ? rdStop() : rdStart());
+$('cpRSlow').addEventListener('click', ()=>rdSpeed(-4));
+$('cpRFast').addEventListener('click', ()=>rdSpeed(4));
+{ const w = $('cifPageWrap');   // mientras tocás la hoja se frena; al soltar sigue desde ahí
+  w.addEventListener('pointerdown', ()=>{ if(RD.on) RD.hold = true; }, true);
+  const rel = ()=>{ if(RD.on && RD.hold){ RD.hold = false; RD.acc = w.scrollTop; RD.last = null; } };
+  w.addEventListener('pointerup', rel, true); w.addEventListener('pointercancel', rel, true);
+  w.addEventListener('wheel', ()=>{ if(RD.on){ RD.acc = w.scrollTop; RD.last = null; } }, { passive:true });
+}
+$('cpPlay').addEventListener('click', ()=>{ if(RD.on) rdStop(); $('btnCifPlay').click(); });
 $('cpTop').addEventListener('click', ()=>{ if(window.__plStop) window.__plStop(); $('cifPageWrap').scrollTo({ top:0, behavior:'smooth' }); });
 $('cpSlow').addEventListener('click', ()=>{ $('cpBpm').textContent = window.__plBpm(-5); });
 $('cpFast').addEventListener('click', ()=>{ $('cpBpm').textContent = window.__plBpm(5); });
@@ -11932,7 +11966,7 @@ $('cpLoop').addEventListener('click', ()=>{ $('cpLoop').classList.toggle('primar
     const t = PT; PT = null; if(!t || Date.now() - t.t > 500) return;
     const ri = +t.svg.parentElement.dataset.i, row = CIF.rows[ri]; if(!row || row.k !== 'row') return;
     const u = toU(t.svg, e), a = analyze(row), iv = a.intervals.find(v=> u[0] >= v.x0 && u[0] < v.x1); if(!iv) return;
-    const f = cifFlatOf(ri, iv.x0); if(f >= 0) window.__playFromNow(f);
+    const f = cifFlatOf(ri, iv.x0); if(f >= 0){ if(RD.on) rdStop(); window.__playFromNow(f); }
   }, true);
 }
 $('btnCifApply').addEventListener('click', ()=>{
