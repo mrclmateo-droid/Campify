@@ -960,12 +960,13 @@ body.stage-mode .present-play{display:none !important;}
 #cifScreen.cif-player #cifHead{padding-top:8px;}
 #cifScreen.cif-player #cifPage, #cifScreen.cif-fit #cifPage{padding-bottom:0;}
 #cifScreen.cif-player #cifFoot{display:block !important; padding-bottom:30vh;}
+#cifScreen.cif-fit #cifFoot{display:none !important;}
 #cifScreen.cif-fit #cifHead{max-width:none; padding:4px 10px 0;} #cifScreen.cif-fit #cifSong{font-size:16px;} #cifScreen.cif-fit #cifMeta{margin-top:2px;}
 #cifScreen.cif-player #cifPlayerBar{display:flex;}
 #cifScreen.cif-player .chart-editor-bar button:not(#btnCloseCif){display:none !important;}
 #cifScreen.cif-player #btnCifOk, #cifScreen.cif-player #cifHelp, #cifScreen.cif-player .cif-row-x, #cifScreen.cif-player .cif-sec-x, #cifScreen.cif-player .cif-strip, #cifScreen.cif-player #cifTrainHint{display:none !important;}
 #cifScreen.cif-player #cifPage{padding-bottom:30vh;}
-#cifScreen.cif-fit #cifPage{max-width:none; padding:4px 8px 4px; column-count:var(--fitn,1); column-gap:14px;}
+#cifScreen.cif-fit #cifPage{max-width:1000px; padding:4px 8px 4px;}
 #cifScreen.cif-fit .cif-row, #cifScreen.cif-fit .cif-sec{break-inside:avoid;} #cifScreen.cif-fit .cif-sec{break-after:avoid; padding:4px 10px; font-size:13px;}
 #cifScreen.cif-fit #cifPageWrap{overflow-y:auto;} #cifPlayerBar #cpFit.primary{background:var(--accent); color:var(--accent-ink);}
 #cifScreen.cif-fit #cifPlayerBar #cpRead, #cifScreen.cif-fit #cifPlayerBar .cp-rspd{display:none;}
@@ -1684,6 +1685,7 @@ body.stage-mode .present-play{display:none !important;}
     <button class="btn small" id="btnCifRedo" disabled>↷</button>
     <button class="btn small" id="btnCifErase" title="Borrador">🧽</button>
     <button class="btn small hidden" id="btnCifFinger" style="display:none" title="Escribir también con el dedo">Dedo</button>
+    <button class="btn small" id="btnCifCas" title="Casillas 1. / 2.: lo que escribas en la franja de arriba nunca se lee como acorde">⌐ Casilla</button>
     <span style="flex:1"></span>
     <div class="cif-seg">
       <button class="btn small primary" id="btnCifModeHoja" title="Estás en la hoja">Hoja</button>
@@ -1691,7 +1693,6 @@ body.stage-mode .present-play{display:none !important;}
       <button class="btn small" id="btnCifModeTexto" title="Ver y editar como texto">Texto</button>
     </div>
     <button class="btn small cif-more-item" id="btnCifTrain">Mi letra</button>
-    <button class="btn small cif-more-item" id="btnCifCas" title="Casillas 1. / 2.: lo que escribas en la franja de arriba nunca se lee como acorde">⌐ Casilla</button>
     <button class="btn small cif-more-item" id="btnCifWait" title="Cuánto espera antes de leer lo que escribiste">⏱</button>
     <button class="btn small cif-more-item" id="btnCifFont" title="Cambiar la letra: manuscrita o clásica">Aa</button>
     <button class="btn small cif-more-item" id="btnCifPlaySet" title="Ajustes del reproductor">⚙</button>
@@ -12108,7 +12109,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v98';
+const CIF_VER = 'v99';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12196,7 +12197,7 @@ function cifPrint(sz){
   setTimeout(()=>window.print(), 150);
 }
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifCas','⌐ Casilla (1. / 2.): activar o desactivar la franja'],['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
+  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
@@ -12342,15 +12343,15 @@ let FIT = false;
 function fitLayout(){
   const sc = $('cifScreen'), w = $('cifPageWrap'), pg = $('cifPage');
   if(!FIT) return;
-  const H = w.clientHeight; let pick = 6;
-  for(let n=1; n<=6; n++){ pg.style.setProperty('--fitn', n); if(pg.offsetHeight <= H){ pick = n; break; } }
-  pg.style.setProperty('--fitn', pick); w.scrollTop = 0;
+  pg.style.zoom = 1;
+  const H = w.clientHeight - $('cifHead').offsetHeight - ($('cifPlayerBar').offsetHeight || 0) - 8, h0 = pg.offsetHeight || 1;
+  pg.style.zoom = Math.max(0.2, Math.min(1, H / h0)); w.scrollTop = 0;
 }
 function fitMode(on){
   FIT = on; $('cifScreen').classList.toggle('cif-fit', on);
   $('cpFit').classList.toggle('primary', on); $('cpFit').textContent = on ? '↔ Normal' : '🔍 Ver todo';
   if(on){ if(typeof rdStop === 'function' && RD.on) rdStop(); setTimeout(fitLayout, 30); }
-  else $('cifPage').style.removeProperty('--fitn');
+  else $('cifPage').style.removeProperty('zoom');
 }
 $('cpFit').addEventListener('click', ()=>fitMode(!FIT));
 window.addEventListener('resize', ()=>{ if(FIT) setTimeout(fitLayout, 120); });
