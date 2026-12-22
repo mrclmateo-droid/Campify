@@ -901,7 +901,7 @@ body.stage-mode .present-play{display:none !important;}
 #cifScreen.hidden, #cifTrain.hidden{display:none;}
 #cifTrain{z-index:146;}
 #cifPageWrap{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; background:#f7f5ef; color:#14161a;}
-#cifPage{max-width:1000px; margin:0 auto; padding:6px 0 40vh;}
+#cifPage{max-width:1000px; margin:0 auto; padding:6px 0 0;}
 .cif-row{position:relative; width:100%; aspect-ratio:1000/180; border-bottom:1px solid #d9d5c8; color:#14161a;}
 .cif-row::after{content:""; position:absolute; left:0; right:0; top:72%; border-top:1px dashed #e4e0d3; pointer-events:none;}
 .cif-svg{position:absolute; inset:0; width:100%; height:100%; touch-action:pan-y pinch-zoom; cursor:crosshair; z-index:1;}
@@ -945,6 +945,22 @@ body.stage-mode .present-play{display:none !important;}
 #cifPlayerBar{display:none; position:fixed; left:0; right:0; bottom:0; z-index:70; gap:10px; align-items:center; justify-content:center; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:var(--bg-elev); border-top:1px solid var(--border);}
 #cifPlayerBar{flex-wrap:wrap;} #cifPlayerBar .btn{font-size:20px; padding:12px 20px;} #cifPlayerBar .cp-rspd{display:none;} #cifPlayerBar.reading .cp-rspd{display:flex;} #cifPlayerBar.reading .cp-tempo:not(.cp-rspd), #cifPlayerBar.reading #cpLoop{display:none;} #cifPlayerBar #cpRead.primary{background:var(--accent); color:var(--accent-ink);}
 #cifPlayerBar .cp-tempo{display:flex; align-items:center; gap:8px; font-size:20px; font-weight:700;} #cifPlayerBar .cp-tempo span{min-width:48px; text-align:center;}
+#cifBar2{padding-top:8px; padding-bottom:8px; background:var(--bg-elev,var(--bg));}
+#cifBar1{padding-bottom:8px;}
+#cifScreen:not(.cif-player) #cifBar1{border-bottom:0;}
+.cif-seg{display:inline-flex; gap:0; flex:none;} .cif-seg .btn{border-radius:0; margin:0;} .cif-seg .btn:first-child{border-radius:8px 0 0 8px;} .cif-seg .btn:last-child{border-radius:0 8px 8px 0;}
+#cifHead{max-width:1000px; margin:0 auto; padding:14px 16px 6px; color:#14161a;}
+#cifSong{font-size:26px; font-weight:700; line-height:1.15; font-family:var(--cif-font);}
+#cifMeta{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; cursor:pointer;}
+#cifMeta span{font-size:12px; padding:3px 9px; border-radius:7px; background:#ebe7da; color:#3d3a30;}
+#cifAddRow{max-width:1000px; margin:0 auto; display:flex; gap:10px; justify-content:center; padding:18px 0 4px;}
+#cifAddRow .btn{border-style:dashed; background:#fffdf7; color:#14161a;}
+#cifFoot{text-align:center; font-size:11px; color:#8a8575; padding:6px 0 36vh;}
+#cifScreen.cif-player #cifBar2, #cifScreen.cif-player #cifAddRow, #cifScreen.cif-player #cifFoot{display:none !important;}
+#cifScreen.cif-player #cifHead{padding-top:8px;}
+#cifScreen.cif-player #cifPage, #cifScreen.cif-fit #cifPage{padding-bottom:0;}
+#cifScreen.cif-player #cifFoot{display:block !important; padding-bottom:30vh;}
+#cifScreen.cif-fit #cifHead{max-width:none; padding:4px 10px 0;} #cifScreen.cif-fit #cifSong{font-size:16px;} #cifScreen.cif-fit #cifMeta{margin-top:2px;}
 #cifScreen.cif-player #cifPlayerBar{display:flex;}
 #cifScreen.cif-player .chart-editor-bar button:not(#btnCloseCif){display:none !important;}
 #cifScreen.cif-player #btnCifOk, #cifScreen.cif-player #cifHelp, #cifScreen.cif-player .cif-row-x, #cifScreen.cif-player .cif-sec-x, #cifScreen.cif-player .cif-strip, #cifScreen.cif-player #cifTrainHint{display:none !important;}
@@ -1656,37 +1672,35 @@ body.stage-mode .present-play{display:none !important;}
 
 <!-- ============ CIFRADOS: acordes escritos a mano ============ -->
 <div id="cifScreen" class="hidden">
-  <div class="chart-editor-bar">
+  <div class="chart-editor-bar" id="cifBar1">
     <button class="btn icon ghost" id="btnCloseCif" title="Volver"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-    <div style="flex:0 1 240px; min-width:130px;">
-      <div id="cifSong" style="font-size:16px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
-      <div style="font-size:12px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Cifrado · <span id="cifInfo"></span> <span id="cifVer" style="font-size:10px;"></span></div>
-    </div>
-    <div style="display:flex; gap:8px; overflow-x:auto; flex:1 1 0; min-width:0;">
-      <button class="btn small" id="btnCifUndo" disabled>↶</button>
-      <button class="btn small" id="btnCifRedo" disabled>↷</button>
-      <button class="btn small" id="btnCifErase" title="Borrador">🧽</button>
-      <button class="btn small hidden" id="btnCifFinger" style="display:none" title="Escribir también con el dedo">Dedo</button>
-      <button class="btn small" id="btnCifLine">＋ Línea</button>
-      <button class="btn small" id="btnCifSec">＋ Sección</button>
-      <button class="btn small cif-more-item" id="btnCifTrain">Mi letra</button>
-      <button class="btn small cif-more-item" id="btnCifCas" title="Casillas 1. / 2.: lo que escribas en la franja de arriba nunca se lee como acorde">⌐ Casilla</button>
-      <button class="btn small cif-more-item" id="btnCifWait" title="Cuánto espera antes de leer lo que escribiste">⏱</button>
-      <button class="btn small cif-more-item" id="btnCifFont" title="Cambiar la letra: manuscrita o clásica">Aa</button>
-      <button class="btn small cif-more-item" id="btnCifPlaySet" title="Ajustes del reproductor">⚙</button>
-      <button class="btn small cif-more-item" id="btnCifCopy" title="Copiar la línea anterior en la siguiente vacía">⧉ Línea anterior</button>
+    <span style="flex:1"></span>
+    <button class="btn small" id="btnCifPlay">▶</button>
+    <button class="btn small" id="btnCifPlayer" title="Vista para tocar: sin edición, con controles grandes">🎼 Tocar</button>
+    <button class="btn small" id="btnCifMore">⋯ Más</button>
+  </div>
+  <div class="chart-editor-bar" id="cifBar2">
+    <button class="btn small" id="btnCifUndo" disabled>↶</button>
+    <button class="btn small" id="btnCifRedo" disabled>↷</button>
+    <button class="btn small" id="btnCifErase" title="Borrador">🧽</button>
+    <button class="btn small hidden" id="btnCifFinger" style="display:none" title="Escribir también con el dedo">Dedo</button>
+    <span style="flex:1"></span>
+    <div class="cif-seg">
       <button class="btn small primary" id="btnCifModeHoja" title="Estás en la hoja">Hoja</button>
       <button class="btn small" id="btnCifModeTabla" title="Ver y editar como tabla de compases">Tabla</button>
       <button class="btn small" id="btnCifModeTexto" title="Ver y editar como texto">Texto</button>
-      <button class="btn small cif-more-item" id="btnCifKeys" title="Escribir con teclado y menú de acordes">⌨️ Teclado</button>
-      <button class="btn small" id="btnCifPlay">▶</button>
-      <button class="btn small" id="btnCifPlayer" title="Vista para tocar: sin edición, con controles grandes">🎼 Tocar</button>
-      <button class="btn small" id="btnCifMore">⋯ Más</button>
-      <button class="btn small primary cif-more-item" id="btnCifApply">Pasar a la tabla</button>
     </div>
+    <button class="btn small cif-more-item" id="btnCifTrain">Mi letra</button>
+    <button class="btn small cif-more-item" id="btnCifCas" title="Casillas 1. / 2.: lo que escribas en la franja de arriba nunca se lee como acorde">⌐ Casilla</button>
+    <button class="btn small cif-more-item" id="btnCifWait" title="Cuánto espera antes de leer lo que escribiste">⏱</button>
+    <button class="btn small cif-more-item" id="btnCifFont" title="Cambiar la letra: manuscrita o clásica">Aa</button>
+    <button class="btn small cif-more-item" id="btnCifPlaySet" title="Ajustes del reproductor">⚙</button>
+    <button class="btn small cif-more-item" id="btnCifCopy" title="Copiar la línea anterior en la siguiente vacía">⧉ Línea anterior</button>
+    <button class="btn small cif-more-item" id="btnCifKeys" title="Escribir con teclado y menú de acordes">⌨️ Teclado</button>
+    <button class="btn small primary cif-more-item" id="btnCifApply">Pasar a la tabla</button>
   </div>
   <div id="cifTrainHint" class="hint hidden">Ya lee letra genérica. Para que lea mejor la tuya, tocá acá: primero cada símbolo y después acordes completos (opcional). También aprende cada vez que corregís un acorde.</div>
-  <div id="cifPageWrap"><div id="cifPage"></div></div>
+  <div id="cifPageWrap"><div id="cifHead"><div id="cifSong"></div><div id="cifMeta"></div></div><div id="cifPage"></div><div id="cifAddRow"><button class="btn" id="btnCifLine">＋ Línea</button><button class="btn" id="btnCifSec">＋ Sección</button></div><div id="cifFoot">Cifrado · <span id="cifInfo"></span> <span id="cifVer"></span></div></div>
   <button id="btnCifOk" title="Pasar la tinta reconocida a la tabla">✓ OK<small>a la tabla</small></button>
   <div id="cifPlayerBar">
     <button class="btn" id="cpExit">✕ Salir</button>
@@ -11301,12 +11315,19 @@ function rowHtml(r, i){
 function renderAll(){
   ensureRows();
   $('cifPage').innerHTML = CIF.rows.map(rowHtml).join('');
-  updateInfo();
+  updateInfo(); cifHeadRender();
 }
 function renderRowAt(i){
   const el = $('cifPage').querySelector(`.cif-row[data-i="${i}"]`); if(!el) return;
   el.querySelector('.cif-svg').innerHTML = CIF.rows[i].s.map(pathOf).join('');
   el.querySelector('.cif-labs').innerHTML = labelsHtml(CIF.rows[i]);
+}
+function cifHeadRender(){
+  const g=id=>(($(id)&&$(id).value)||'').trim();
+  $('cifSong').textContent = g('fTitle') || 'Nueva canción';
+  const m=[]; if(g('fArtist')) m.push(g('fArtist')); if(g('fKey')) m.push('Tono '+g('fKey')); if(g('fBpm')) m.push(g('fBpm')+' BPM'); if(g('fCapo') && g('fCapo')!=='0') m.push('Capo '+g('fCapo'));
+  if(!m.length) m.push('Tocá para agregar artista, tono, BPM…');
+  $('cifMeta').innerHTML = m.map(x=>'<span>'+escapeHtml(x)+'</span>').join('');
 }
 function updateInfo(){
   const ch = buildChart(CIF);
@@ -12087,7 +12108,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v97';
+const CIF_VER = 'v98';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12109,11 +12130,26 @@ window.__newCifrado = ()=>{
   state.songs.push(song); saveState(); renderLibrary();
   window.__openCifrado(song.id, false);
 };
-$('cifSong').addEventListener('click', ()=>{
-  if(ui.appMode !== 'cifrado' || !ui.editingSongId) return;
-  const cur = $('fTitle').value || '', t = (window.prompt('Nombre de la canción', cur) || '').trim(); if(!t || t === cur) return;
-  $('fTitle').value = t; $('cifSong').textContent = t; cifPersist(); renderLibrary();
-});
+function cifOpenInfo(){
+      const g = id=> escapeHtml(($(id) && $(id).value) || '');
+      openSheetHtml(`<h2>Datos de la canción</h2>
+        <div class="field"><label>Nombre</label><input type="text" id="ciTitle" value="${g('fTitle')}"></div>
+        <div class="field"><label>Artista</label><input type="text" id="ciArtist" value="${g('fArtist')}"></div>
+        <div style="display:flex; gap:10px;"><div class="field" style="flex:1;"><label>Tono</label><input type="text" id="ciKey" value="${g('fKey')}" placeholder="Am, C…"></div>
+        <div class="field" style="flex:1;"><label>BPM</label><input type="number" id="ciBpm" value="${g('fBpm')}" placeholder="96"></div>
+        <div class="field" style="flex:1;"><label>Capo</label><input type="number" id="ciCapo" value="${g('fCapo')}" placeholder="0"></div></div>
+        <div class="field"><label>Notas</label><input type="text" id="ciNotes" value="${g('fNotes')}"></div>
+        <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="ciOk" style="flex:1;">Guardar</button></div>`);
+      $('sheetCancel').addEventListener('click', closeSheet);
+      $('ciOk').addEventListener('click', ()=>{
+        [['fTitle','ciTitle'],['fArtist','ciArtist'],['fKey','ciKey'],['fBpm','ciBpm'],['fCapo','ciCapo'],['fNotes','ciNotes']].forEach(([f,c])=>{ $(f).value = $(c).value.trim(); });
+        cifHeadRender();
+        closeSheet(); cifPersist(); if(ui.appMode !== 'cifrado'){ /* en los otros modos se guarda con Guardar */ }
+        try{ cpRefresh(); }catch(e){}
+        toast('Datos guardados');
+      });
+}
+$('cifHead').addEventListener('click', cifOpenInfo);
 function closeCif(){ cifPersist(); if(PLAYER) cifPlayerMode(false); clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
@@ -12177,26 +12213,7 @@ $('btnCifMore').addEventListener('click', ()=>{
       mo.observe(ov, { attributes:true, attributeFilter:['class'] });
       return;
     }
-    if(b.dataset.more === '@info'){
-      const g = id=> escapeHtml(($(id) && $(id).value) || '');
-      openSheetHtml(`<h2>Datos de la canción</h2>
-        <div class="field"><label>Nombre</label><input type="text" id="ciTitle" value="${g('fTitle')}"></div>
-        <div class="field"><label>Artista</label><input type="text" id="ciArtist" value="${g('fArtist')}"></div>
-        <div style="display:flex; gap:10px;"><div class="field" style="flex:1;"><label>Tono</label><input type="text" id="ciKey" value="${g('fKey')}" placeholder="Am, C…"></div>
-        <div class="field" style="flex:1;"><label>BPM</label><input type="number" id="ciBpm" value="${g('fBpm')}" placeholder="96"></div>
-        <div class="field" style="flex:1;"><label>Capo</label><input type="number" id="ciCapo" value="${g('fCapo')}" placeholder="0"></div></div>
-        <div class="field"><label>Notas</label><input type="text" id="ciNotes" value="${g('fNotes')}"></div>
-        <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="ciOk" style="flex:1;">Guardar</button></div>`);
-      $('sheetCancel').addEventListener('click', closeSheet);
-      $('ciOk').addEventListener('click', ()=>{
-        [['fTitle','ciTitle'],['fArtist','ciArtist'],['fKey','ciKey'],['fBpm','ciBpm'],['fCapo','ciCapo'],['fNotes','ciNotes']].forEach(([f,c])=>{ $(f).value = $(c).value.trim(); });
-        $('cifSong').textContent = $('fTitle').value || 'Nueva canción';
-        closeSheet(); cifPersist(); if(ui.appMode !== 'cifrado'){ /* en los otros modos se guarda con Guardar */ }
-        try{ cpRefresh(); }catch(e){}
-        toast('Datos guardados');
-      });
-      return;
-    }
+    if(b.dataset.more === '@info'){ cifOpenInfo(); return; }
     if(b.dataset.more === '@pdf'){
       const sz = state.settings.cifPdf || 's2';
       const opt = (v,l,d)=>`<button class="btn${sz === v ? ' primary' : ''}" data-sz="${v}" style="text-align:left; padding:14px 16px; width:100%; margin-bottom:8px;"><b>${l}</b><br><small style="opacity:.75">${d}</small></button>`;
