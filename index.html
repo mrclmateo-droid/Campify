@@ -12109,7 +12109,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v99';
+const CIF_VER = 'v100';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12131,6 +12131,29 @@ window.__newCifrado = ()=>{
   state.songs.push(song); saveState(); renderLibrary();
   window.__openCifrado(song.id, false);
 };
+function cifOpenLyrics(){
+  const cur = (($('fLyrics') && $('fLyrics').value) || '');
+  openSheetHtml(`<h2>Traer desde una letra con acordes</h2>
+    <p style="font-size:13px; color:var(--text-dim); margin:0 0 8px;">Pegá el texto con los acordes en su propia línea (arriba de la letra). La app toma cada acorde como un compás; después lo ordenás en la hoja. Los títulos entre corchetes, como [Coro], arman las secciones.</p>
+    <textarea id="clTxt" rows="9" style="width:100%; font-family:var(--font-mono); font-size:13px;" placeholder="[Verso]\nAm   F\n...">${escapeHtml(cur)}</textarea>
+    <div class="sheet-actions" style="flex-wrap:wrap;"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
+    <button class="btn" id="clAdd" style="flex:1;">Agregar al final</button><button class="btn primary" id="clRep" style="flex:1;">Reemplazar la hoja</button></div>`);
+  $('sheetCancel').addEventListener('click', closeSheet);
+  const go = (replace)=>{
+    const gen = generateChartFromLyrics($('clTxt').value);
+    if(!gen.sections.length){ toast('No encontré acordes en ese texto'); return; }
+    const c = cifFromChart(gen);
+    const hasAny = CIF.rows.some(r=>r.k==='sec' || (r.s && r.s.length) || r.typed);
+    const doIt = ()=>{
+      if(replace) CIF.rows = c.rows; else CIF.rows.push(...c.rows);
+      CIF.rows.forEach(r=>{ if(r.s) r.s.forEach(st=>{ if(st.id == null) st.id = uid(); }); });
+      closeSheet(); snap(); cifSave(); renderAll(); toast('Listo: ' + gen.sections.reduce((a,x)=>a+x.measures.length,0) + ' compases traídos');
+    };
+    if(replace && hasAny){ closeSheet(); confirmSheet('Reemplazar la hoja', 'Se borra lo que hay en la hoja y se pone lo traído. ¿Seguir?', doIt, 'Reemplazar'); }
+    else doIt();
+  };
+  $('clAdd').addEventListener('click', ()=>go(false)); $('clRep').addEventListener('click', ()=>go(true));
+}
 function cifOpenInfo(){
       const g = id=> escapeHtml(($(id) && $(id).value) || '');
       openSheetHtml(`<h2>Datos de la canción</h2>
@@ -12197,7 +12220,7 @@ function cifPrint(sz){
   setTimeout(()=>window.print(), 150);
 }
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
+  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
@@ -12214,6 +12237,7 @@ $('btnCifMore').addEventListener('click', ()=>{
       mo.observe(ov, { attributes:true, attributeFilter:['class'] });
       return;
     }
+    if(b.dataset.more === '@lyrics'){ cifOpenLyrics(); return; }
     if(b.dataset.more === '@info'){ cifOpenInfo(); return; }
     if(b.dataset.more === '@pdf'){
       const sz = state.settings.cifPdf || 's2';
