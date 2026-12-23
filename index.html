@@ -12176,7 +12176,12 @@ function openCif(){
   let c = SONG && SONG.cif;
   const norm = t=>{ try{ return chartToText(parseChartText(t)); }catch(e){ return t; } };
   const inkPending = c && Array.isArray(c.rows) && c.rows.some(r=>r.s && r.s.length);
-  if(c && !inkPending && chartTxt && c.sig && c.sig !== norm(chartTxt)) c = null;
+  const hasTyped = !!(c && Array.isArray(c.rows) && c.rows.some(r=>r.typed && ((r.typed.ch || []).length || (r.typed.bars || []).length)));
+  let sheetOutdated = false;
+  if(c && chartTxt){
+    const differs = c.sig ? c.sig !== norm(chartTxt) : !hasTyped;   // sin firma: solo se conserva si la hoja ya tiene sus propios acordes
+    if(differs){ if(inkPending) sheetOutdated = true; else c = null; }
+  }
   if(!c){
     if(chartTxt){ try{ c = cifFromChart(parseChartText(chartTxt)); }catch(e){ c = null; } }
     if(!c){
@@ -12201,9 +12206,15 @@ function openCif(){
     AUTO_OK = !chartTxt ? true : (CIF.sig === base && !hasInk) || chartToText(buildChart(CIF)) === base;
   }catch(e){ AUTO_OK = false; }
   READY = true;
+  if(sheetOutdated){
+    setTimeout(()=> confirmSheet('La tabla de esta canción es distinta', 'Hay una tabla guardada que todavía no está en la hoja, y en la hoja quedó algo escrito a lápiz sin pasar. ¿Traer la tabla? Lo escrito a lápiz sin pasar se pierde.', ()=>{
+      try{ CIF = cifFromChart(parseChartText(chartTxt)); STACK = []; SI = -1; snap(); renderAll(); snap(); cifSave(); }catch(e){}
+      closeSheet(); toast('Traje la tabla a la hoja');
+    }, 'Traer la tabla'), 250);
+  }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v105';
+const CIF_VER = 'v106';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
