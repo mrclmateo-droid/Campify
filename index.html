@@ -11784,7 +11784,18 @@ function putBars(ri, bars){
 const cloneItems = items=> items.map(it=>({ text:it.text, sl:it.sl, tot:it.tot }));
 function openMeasureTools(ri, x0){
   execPend(); cancelPend(true);
-  if(CIF.rows.some(r=>r.k==='row' && r.s && r.s.length)){ const n = commitSheet(); if(n) snap(); renderAll(); toast('Pasé lo que escribiste a acordes: tocá el compás otra vez'); return; }
+  const pendingInk = ()=>CIF.rows.some(r=>r.k==='row' && r.s && r.s.length);
+  if(pendingInk()){
+    let kk = -1; try{ kk = rowBarsFull(ri).ivs.findIndex(iv=> x0 >= iv.x0 - 14 && x0 < iv.x1); }catch(e){}
+    CIF.rows.forEach(r=>{ if(r.s) r.s = r.s.filter(st=>{ const q = bbox(st); return !(st.p.length < 4 && q.w < 14 && q.h < 14); }); });   // puntitos sueltos
+    const n = commitSheet(); if(n) snap(); renderAll();
+    if(!pendingInk() && kk >= 0 && !window.__mtRe){
+      window.__mtRe = 1;
+      try{ const iv = rowBarsFull(ri).ivs[kk]; if(iv){ openMeasureTools(ri, iv.x0 + 20); return; } }catch(e){} finally { window.__mtRe = 0; }
+    }
+    toast(pendingInk() ? 'Quedó tinta sin reconocer (una raya o un punto suelto). Borrala con la esponja y tocá el compás otra vez' : 'Pasé lo que escribiste a acordes: tocá el compás otra vez');
+    return;
+  }
   const row = CIF.rows[ri];
   if(!row){ return; }
   const { bars, ivs, beats } = rowBarsFull(ri);
@@ -12158,7 +12169,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v101';
+const CIF_VER = 'v102';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
