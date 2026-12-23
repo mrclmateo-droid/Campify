@@ -766,7 +766,9 @@ body.stage-mode #btnPresentBass, body.stage-mode #btnEditFromPresent, body.stage
 body.stage-mode #btnYoutubePresent, body.stage-mode #chromeToggleTab, body.stage-mode #btnSongSettingsToggle,
 body.stage-mode #btnRestartScroll, body.stage-mode #songSettingsPanel, body.stage-mode #btnToggleChordsPresent,
 body.stage-mode #btnShowChordsPresent, body.stage-mode #viewModeToggle{display:none !important;}
-body.stage-mode .present-bottombar{display:none !important;}
+body.stage-mode .present-bottombar > :not(.speed-stepper):not(.transport){display:none !important;}
+body.stage-mode .present-bottombar{flex-direction:row; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px calc(10px + env(safe-area-inset-bottom)); max-height:none; overflow:visible; border-top:1px solid #222;}
+body.stage-mode .speed-stepper{gap:8px;} body.stage-mode .speed-stepper span{font-size:24px; min-width:52px;}
 .stage-nav{display:none;}
 body.stage-mode .stage-nav{display:flex;}
 body.stage-mode .stage-nav.btn{width:48px; height:48px;}
@@ -776,7 +778,7 @@ body.stage-mode .transport .btn.play{width:120px; height:72px; border-radius:22p
 body.stage-mode .transport .btn svg{width:34px; height:34px;}
 body.stage-mode .speed-stepper .btn.icon{width:84px; height:64px; font-size:34px;}
 .stage-mode-badge{
-  position:fixed; bottom:calc(8px + env(safe-area-inset-bottom)); right:10px; z-index:110; background:var(--accent); color:var(--accent-ink); opacity:.75; pointer-events:none;
+  position:fixed; top:calc(10px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); z-index:110; background:var(--accent); color:var(--accent-ink); opacity:.75; pointer-events:none;
   font-size:10px; font-weight:700; padding:5px 10px; border-radius:999px; letter-spacing:.02em;
 }
 #fontSizeIndicator{
@@ -12180,7 +12182,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v103';
+const CIF_VER = 'v104';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
