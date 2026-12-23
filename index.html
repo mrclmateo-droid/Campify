@@ -10840,6 +10840,15 @@ function analyze(row, inkOnly){
   const h = AC.get(row); if(h && h.key === key) return h.res;
   const res = analyzeRaw(row, inkOnly); AC.set(row, { key, res }); return res;
 }
+// una raya hecha con el lápiz cerca de una raya ya pasada a la tabla (y sin acordes entre las dos) es la misma raya:
+// así una repetición o una raya doble dibujada "un poco antes" del final del compás no crea un compás fantasma
+function snapBarX(x, typedBars, centers){
+  let best = null;
+  (typedBars || []).forEach(b=>{ [b.x].concat(b.n > 1 ? [b.x + 8] : []).forEach(t=>{ const d = Math.abs(t - x); if(d > 0.5 && d <= 90 && (!best || d < best.d)) best = { t, d }; }); });
+  if(!best) return x;
+  const lo = Math.min(x, best.t), hi = Math.max(x, best.t);
+  return centers.some(c=> c > lo + 4 && c < hi - 4) ? x : best.t;
+}
 function analyzeRaw(row, inkOnly){
   const strokes = (row.s || []).map((s,i)=>Object.assign({ i }, s, { bb: bbox(s), k: s.id != null ? s.id : 'i'+i })).filter(s=>!s.pend);
   // % : barra inclinada con un circulito arriba a la izquierda y otro abajo a la derecha (aunque queden separados)
@@ -11039,11 +11048,13 @@ function analyzeRaw(row, inkOnly){
   const T = (!inkOnly && row.typed) ? row.typed : { ch:[], bars:[] };
   T.ch.forEach((t,ti)=>{ chords.push({ gl:[], x0:t.x0, x1:t.x1, y0:40, y1:140, key:'t'+ti, text:t.text, auto:t.text, ok:true, fixed:true, typed:true, ref:t }); });
   chords.sort((a,b)=>a.x0-b.x0);
-  const barList = bars.map(s=>({ i:s.i, x:(s.bb.x0+s.bb.x1)/2 })).sort((a,b)=>a.x-b.x);
-  const bxs = bars.map(s=>(s.bb.x0+s.bb.x1)/2).concat(...T.bars.map(b=> b.n>1 ? [b.x, b.x+8] : [b.x])).sort((a,b)=>a-b);
+  const chCenters = chords.filter(c=>c.text && !/^x\d$/.test(c.text)).map(c=>(c.x0+c.x1)/2).concat(((row.typed && row.typed.ch) || []).map(t=>(t.x0 + Math.max(t.x1, t.x0 + 46*t.text.length))/2));
+  const bxOf = s=>snapBarX((s.bb.x0+s.bb.x1)/2, (row.typed && row.typed.bars) || [], chCenters);
+  const barList = bars.map(s=>({ i:s.i, x:bxOf(s) })).sort((a,b)=>a.x-b.x);
+  const bxs = bars.map(bxOf).concat(...T.bars.map(b=> b.n>1 ? [b.x, b.x+8] : [b.x])).sort((a,b)=>a-b);
   const dotXs = marks.filter(s=>!glyphStrokes.includes(s)).map(s=>(s.bb.x0+s.bb.x1)/2);
   const bounds = [];
-  { const ents = bars.map(st=>({ x:(st.bb.x0+st.bb.x1)/2 })).concat(...((row.typed && row.typed.bars) || []).map(b=> b.n>1 ? [{ x:b.x, rc:b.rc }, { x:b.x+8, rc:b.rc }] : [{ x:b.x }])).sort((a,b)=>a.x-b.x);
+  { const ents = bars.map(st=>({ x:bxOf(st) })).concat(...((row.typed && row.typed.bars) || []).map(b=> b.n>1 ? [{ x:b.x, rc:b.rc }, { x:b.x+8, rc:b.rc }] : [{ x:b.x }])).sort((a,b)=>a.x-b.x);
     ents.forEach(e=>{ const g = bounds[bounds.length-1]; if(g && e.x - g.xe < 40){ g.xe = e.x; g.cnt++; if(e.rc) g.rc = e.rc; } else bounds.push({ x:e.x, xe:e.x, cnt:1, rc:e.rc || 0 }); });
     bounds.forEach(b=>{ b.n = Math.min(2, b.cnt); });
     rcMarks.forEach(m=>{
@@ -11216,11 +11227,11 @@ function tsOfRow(ri){
 function relayoutRow(row, ts){
   if(row.s.length || !row.typed) return;
   const a = analyze(row), beats = timeSigSlots(ts || '4/4').quarterSlots, bars = [];
-  const civ = a.intervals.filter(iv=> a.chords.some(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; }));
+  const civ = a.intervals.filter(iv=> a.chords.some(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; }) || secMarkOf(row.typed.blk, iv) || secMarkOf(row.typed.mts, iv));
   a.intervals.forEach(iv=>{
     const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return c.typed && cx >= iv.x0 && cx < iv.x1; });
     if(!cs.length){
-      if(secMarkOf(row.typed.blk, iv) || secMarkOf(row.typed.mts, iv)){ const tb = tailOf(a, a.intervals, a.intervals.indexOf(iv)); bars.push({ items:[], blank:true, hold: !!(secMarkOf(row.typed.blk, iv) || {}).h, ts:(secMarkOf(row.typed.mts, iv) || {}).ts || '', sec:secMarkOf(row.typed.sec, iv), jmp:null, end:null, n0: iv.b0 ? iv.b0.n : 1, n1: tb.n, rc1: tb.n > 1 ? tb.rc : 0 }); }
+      if(secMarkOf(row.typed.blk, iv) || secMarkOf(row.typed.mts, iv)){ const tb = tailOf(a, civ, civ.indexOf(iv)); bars.push({ items:[], blank:true, hold: !!(secMarkOf(row.typed.blk, iv) || {}).h, ts:(secMarkOf(row.typed.mts, iv) || {}).ts || '', sec:secMarkOf(row.typed.sec, iv), jmp:null, end:null, n0: iv.b0 ? iv.b0.n : 1, n1: tb.n, rc1: tb.n > 1 ? tb.rc : 0 }); }
       return;
     }
     const tl = tailOf(a, civ, civ.indexOf(iv));
@@ -12169,7 +12180,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v102';
+const CIF_VER = 'v103';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12355,7 +12366,8 @@ function commitSheet(){
     const a = analyze(row, true);
     const tb = [];
     ((row.typed && row.typed.bars) || []).forEach(b=>{ tb.push({ x:b.x, i:null }); if(b.n > 1) tb.push({ x:b.x + 8, i:null }); });
-    const bl = a.barList.concat(tb).sort((p,q)=>p.x-q.x);
+    const tcen = ((row.typed && row.typed.ch) || []).map(t=>(t.x0 + Math.max(t.x1, t.x0 + 46*t.text.length))/2).concat(a.chords.filter(c=>c.text && !/^x\d$/.test(c.text)).map(c=>(c.x0+c.x1)/2));
+    const bl = a.barList.map(q=>({ i:q.i, x:snapBarX(q.x, row.typed && row.typed.bars, tcen) })).concat(tb).sort((p,q)=>p.x-q.x);
     const groups = [];
     bl.forEach(b=>{ const g = groups[groups.length-1]; if(g && b.x - g.xs[g.xs.length-1] < 40){ g.xs.push(b.x); if(b.i != null) g.ids.push(b.i); } else groups.push({ xs:[b.x], ids: b.i != null ? [b.i] : [] }); });
     const ivs = []; let prevEnd = 0, prevG = null;
