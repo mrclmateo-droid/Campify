@@ -11048,9 +11048,9 @@ function analyzeRaw(row, inkOnly){
   pctSets.forEach(ps=>{ const bb = { x0:Math.min(...ps.map(q=>q.bb.x0)), x1:Math.max(...ps.map(q=>q.bb.x1)), y0:Math.min(...ps.map(q=>q.bb.y0)), y1:Math.max(...ps.map(q=>q.bb.y1)) }; chords.push({ gl:[{ st:ps, x0:bb.x0, x1:bb.x1, y0:bb.y0, y1:bb.y1 }], x0:bb.x0, x1:bb.x1, y0:bb.y0, y1:bb.y1, key:'p'+ps.map(q=>q.k).join('.'), text:'%', auto:'%', ok:true, fixed:false }); });
   pcts.forEach((g,pi)=>{ chords.push({ gl:[g], x0:g.x0, x1:g.x1, y0:g.y0, y1:g.y1, key:'p'+g.st.map(s=>s.k).join('.'), text:'%', auto:'%', ok:true, fixed:false }); });
   const T = (!inkOnly && row.typed) ? row.typed : { ch:[], bars:[] };
-  T.ch.forEach((t,ti)=>{ chords.push({ gl:[], x0:t.x0, x1:t.x1, y0:40, y1:140, key:'t'+ti, text:t.text, auto:t.text, ok:true, fixed:true, typed:true, ref:t }); });
+  T.ch.forEach((t,ti)=>{ chords.push({ gl:[], x0:t.x0, x1:t.x0 + 24, y0:40, y1:140, key:'t'+ti, text:t.text, auto:t.text, ok:true, fixed:true, typed:true, ref:t }); });
   chords.sort((a,b)=>a.x0-b.x0);
-  const chCenters = chords.filter(c=>c.text && !/^x\d$/.test(c.text)).map(c=>(c.x0+c.x1)/2).concat(((row.typed && row.typed.ch) || []).map(t=>(t.x0 + Math.max(t.x1, t.x0 + 46*t.text.length))/2));
+  const chCenters = chords.filter(c=>c.text && !/^x\d$/.test(c.text)).map(c=>(c.x0+c.x1)/2).concat(((row.typed && row.typed.ch) || []).map(t=>t.x0 + 12));
   const bxOf = s=>snapBarX((s.bb.x0+s.bb.x1)/2, (row.typed && row.typed.bars) || [], chCenters);
   const barList = bars.map(s=>({ i:s.i, x:bxOf(s) })).sort((a,b)=>a.x-b.x);
   const bxs = bars.map(bxOf).concat(...T.bars.map(b=> b.n>1 ? [b.x, b.x+8] : [b.x])).sort((a,b)=>a-b);
@@ -11173,6 +11173,11 @@ function chartSlotsOf(m, ts){
   r.slots.forEach(sl=>{ if(!sl.holds && sl.text) items.push({ text:sl.text, sl:p, tot }); p += sl.span; });
   return items;
 }
+function chordEm(text){
+  const m = text.match(/^([A-G][#b]?)(m(?!aj))?([^\/]*)(?:\/([A-G][#b]?))?$/);
+  if(!m) return Math.max(1, text.length * 0.5);
+  return Math.max(0.6, ((m[1] || '') + (m[2] || '')).length * 0.5 + (m[3] || '').length * 0.29 + (m[4] ? m[4].length + 1 : 0) * 0.5);
+}
 function layoutTyped(bars, w){
   const L = 20, out = { ch:[], bars:[], end:[], sec:[], jmp:[], blk:[], mts:[] };
   for(let k=0; k<=bars.length; k++){
@@ -11188,10 +11193,16 @@ function layoutTyped(bars, w){
     if(b.ts) out.mts.push({ x:Math.round(bx0), ts:b.ts });
     if(b.jmp) out.jmp.push({ x:Math.round(bx0), t:b.jmp });
     if(b.sec) out.sec.push({ x:Math.round(bx0), label:b.sec.label, name:b.sec.name || '', ts:b.sec.ts || '', rep:b.sec.rep || 0, strum:b.sec.strum || '' });
-    b.items.forEach(it=>{
-      const x0 = Math.round(bx0 + 16 + (it.sl/it.tot)*(w-24));
-      out.ch.push({ x0, x1:x0 + 46*it.text.length, text:it.text, sl:it.sl, tot:it.tot });
-    });
+    const xs = b.items.map(it=> Math.round(bx0 + 16 + (it.sl/it.tot)*(w-24)));
+    const cw = it=> chordEm(it.text) * 1.4 * 38 + 12;
+    const loB = bx0 + 8, hiB = bx0 + w - 10;
+    for(let i=xs.length-1; i>=0; i--){ const lim = (i === xs.length-1 ? hiB : xs[i+1] - 2) - cw(b.items[i]); if(xs[i] > lim) xs[i] = Math.round(lim); }
+    for(let i=0; i<xs.length; i++){ const lo = i === 0 ? loB : xs[i-1] + cw(b.items[i-1]); if(xs[i] < lo) xs[i] = Math.round(lo); }
+    if(xs.length && xs[xs.length-1] + cw(b.items[xs.length-1]) > hiB + 2){
+      const tot = b.items.reduce((q,it)=>q + cw(it), 0), room = hiB - loB; let cur = loB;
+      b.items.forEach((it,i)=>{ xs[i] = Math.round(cur); cur += cw(it) * Math.min(1, room / tot) + (room > tot ? (room - tot) / b.items.length : 0); });
+    }
+    b.items.forEach((it,i)=>{ out.ch.push({ x0:xs[i], x1:xs[i] + 46*it.text.length, text:it.text, sl:it.sl, tot:it.tot }); });
     if(b.end){
       const last = out.end[out.end.length-1];
       if(last && last.t === b.end + '.' && Math.abs(last.x + last.w + 8 - (bx0 + 6)) < 12) last.w = Math.round(bx0 + w - 8 - last.x);
@@ -11291,9 +11302,9 @@ function typedHtml(text, x0, nextX){
   let big, ext = '', bass = '';
   if(m){ big = acc(m[1]) + (m[2] || ''); ext = m[3]; bass = m[4] ? '/' + acc(m[4]) : ''; }
   else big = text;
-  const em = big.length*0.5 + ext.length*0.5*0.58 + bass.length*0.5;
+  const em = (big.length*0.5 + ext.length*0.5*0.58 + bass.length*0.5) * 1.3;
   const avail = Math.max(60, nextX - x0 - 14);
-  const fsU = Math.max(46, Math.min(112, avail / Math.max(em, 0.6)));
+  const fsU = Math.max(30, Math.min(112, avail / Math.max(em, 0.6)));
   return `<span class="cif-typed" style="left:${x0/10}%; font-size:${(fsU/10).toFixed(2)}cqw"><span>${escapeHtml(big)}</span>${ext?`<span class="cif-ext">${escapeHtml(ext)}</span>`:''}${bass?`<span>${escapeHtml(bass)}</span>`:''}</span>`;
 }
 function labelsHtml(row){
@@ -11515,13 +11526,13 @@ const endDraw = e=>{
       if(ei >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openMarkSheet(d.i, 'end', ei); return; }
       const bi = (T0.bars||[]).findIndex(b=> Math.abs(px - (b.x+(b.n>1?4:1))) < 9 && py >= 40);
       if(bi >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openBarSheet(d.i, bi); return; }
-      const ti0 = row.typed.ch.findIndex(t=> px >= t.x0-6 && px <= Math.max(t.x1, t.x0+46*t.text.length)+6 && py >= 30 && py <= 150);
+      const ti0 = pickTypedCh(row, px, py);
       if(ti0 < 0){
         const an = analyze(Object.assign({}, row, { s: row.s.filter(st=>st !== sc) }));
         const ivE = an.intervals.find(v=> px > v.x0 + 10 && px < v.x1 - 10 && !an.chords.some(c=>{ const cx = (c.x0+c.x1)/2; return cx >= v.x0 && cx < v.x1; }));
         if(ivE && py >= 30 && py <= 160){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openEmptySheet(d.i, ivE); return; }
       }
-      const ti = row.typed.ch.findIndex(t=> px >= t.x0-6 && px <= Math.max(t.x1, t.x0+46*t.text.length)+6 && py >= 30 && py <= 150);
+      const ti = pickTypedCh(row, px, py);
       if(ti >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openFixSheet(d.i, 't'+ti); return; }
       if(row.typed && !row.typed.ch.length && !row.typed.bars.length && !(row.typed.end||[]).length && !(row.typed.sec||[]).length && !(row.typed.jmp||[]).length) delete row.typed;
     }
@@ -11588,12 +11599,21 @@ function symbolsOf(text){
   const raw = text.split('').filter(ch=>SYMS.includes(ch)); if(raw.length === text.length && raw.join('') !== alts[0].join('') && raw.join('') !== two.join('')) alts.push(raw);
   return alts;
 }
+function pickTypedCh(row, px, py){
+  if(py < 30 || py > 150) return -1;
+  let best = -1;
+  row.typed.ch.forEach((t,i)=>{ if(px >= t.x0 - 6 && px <= Math.max(t.x1, t.x0 + 46*t.text.length) + 6 && (best < 0 || t.x0 > row.typed.ch[best].x0)) best = i; });
+  return best;
+}
 function openFixSheet(ri, key){
   const row = CIF.rows[ri]; const a = analyze(row);
   const c = a.chords.find(x=>x.key === key); if(!c) return;
   const sugg = [...new Set([...(c.alts||[]).filter(x=>cifChordOk(x)), ...suggestChordCandidates(c.text.replace(/[()]/g,''))])].filter(x=>x !== c.text).slice(0,5);
   const chips = ['A','B','C','D','E','F','G','#','b','m','7','maj7','sus4','dim','/','9','6','add9'];
-  openSheetHtml(`<h2>¿Qué acorde es?</h2><div class="hint" style="margin-bottom:8px;">Decile qué escribiste: así aprende tu letra y la próxima vez lo reconoce solo.</div>
+  const ivc = a.intervals.find(v=>{ const cx = (c.x0+c.x1)/2; return cx >= v.x0 && cx < v.x1; });
+  const sibs = ivc ? a.chords.filter(o=>{ const m = (o.x0+o.x1)/2; return m >= ivc.x0 && m < ivc.x1 && o.text && !o.isRc; }).sort((p,q)=>p.x0-q.x0) : [];
+  const sibHtml = sibs.length > 1 ? `<div class="hint">Este compás tiene ${sibs.length} acordes: tocá el que querés cambiar</div><div style="display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 12px;">${sibs.map(o=>`<button type="button" class="btn small${o.key===c.key?' primary':''}" data-sib="${escapeHtml(o.key)}" style="font-size:17px; min-width:52px;">${escapeHtml(o.text)}</button>`).join('')}</div>` : '';
+  openSheetHtml(`<h2>¿Qué acorde es?</h2>${sibHtml}<div class="hint" style="margin-bottom:8px;">Decile qué escribiste: así aprende tu letra y la próxima vez lo reconoce solo.</div>
     <div class="field"><input type="text" id="cifFixIn" value="${escapeHtml(c.text==='?'?'':c.text)}" autocapitalize="off" autocorrect="off" spellcheck="false" style="font-size:26px;"></div>
     <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">${chips.map(x=>`<button type="button" class="btn small" data-add="${x}">${x}</button>`).join('')}</div>
     ${sugg.length?`<div class="hint">¿Quisiste decir?</div><div style="display:flex; gap:6px; margin-bottom:8px;">${sugg.map(x=>`<button type="button" class="btn small" data-set="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`:''}
@@ -11609,6 +11629,7 @@ function openFixSheet(ri, key){
   document.querySelectorAll('#sheetBody [data-add]').forEach(b=> b.addEventListener('click', ()=>{ inp.value += b.dataset.add; inp.focus(); }));
   document.querySelectorAll('#sheetBody [data-set]').forEach(b=> b.addEventListener('click', ()=>{ inp.value = b.dataset.set; }));
   $('cifFixMeas').addEventListener('click', ()=>{ const cx = (c.x0 + c.x1)/2; closeSheet(); openMeasureTools(ri, cx); });
+  document.querySelectorAll('#sheetBody [data-sib]').forEach(b=> b.addEventListener('click', ()=>{ const k = b.dataset.sib; closeSheet(); openFixSheet(ri, k); }));
   $('cifFixListen').addEventListener('click', ()=>{
     const cx = (c.x0 + c.x1) / 2, iv = a.intervals.find(v=> cx >= v.x0 && cx < v.x1);
     const inB = iv ? a.chords.filter(o=>{ const m = (o.x0+o.x1)/2; return m >= iv.x0 && m < iv.x1 && o.text && !o.isRc; }) : [c];
@@ -12182,7 +12203,7 @@ function openCif(){
   READY = true;
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v104';
+const CIF_VER = 'v105';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12368,7 +12389,7 @@ function commitSheet(){
     const a = analyze(row, true);
     const tb = [];
     ((row.typed && row.typed.bars) || []).forEach(b=>{ tb.push({ x:b.x, i:null }); if(b.n > 1) tb.push({ x:b.x + 8, i:null }); });
-    const tcen = ((row.typed && row.typed.ch) || []).map(t=>(t.x0 + Math.max(t.x1, t.x0 + 46*t.text.length))/2).concat(a.chords.filter(c=>c.text && !/^x\d$/.test(c.text)).map(c=>(c.x0+c.x1)/2));
+    const tcen = ((row.typed && row.typed.ch) || []).map(t=>t.x0 + 12).concat(a.chords.filter(c=>c.text && !/^x\d$/.test(c.text)).map(c=>(c.x0+c.x1)/2));
     const bl = a.barList.map(q=>({ i:q.i, x:snapBarX(q.x, row.typed && row.typed.bars, tcen) })).concat(tb).sort((p,q)=>p.x-q.x);
     const groups = [];
     bl.forEach(b=>{ const g = groups[groups.length-1]; if(g && b.x - g.xs[g.xs.length-1] < 40){ g.xs.push(b.x); if(b.i != null) g.ids.push(b.i); } else groups.push({ xs:[b.x], ids: b.i != null ? [b.i] : [] }); });
@@ -12381,7 +12402,7 @@ function commitSheet(){
     ivs.forEach(iv=>{
       const cs = a.chords.filter(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && !c.isRc; });
       if(!cs.length){
-        const tc = ((row.typed && row.typed.ch) || []).some(t=>{ const cx = (t.x0 + Math.max(t.x1, t.x0 + 46*t.text.length)) / 2; return cx >= iv.x0 && cx < iv.x1; });
+        const tc = ((row.typed && row.typed.ch) || []).some(t=>{ const cx = t.x0 + 12; return cx >= iv.x0 && cx < iv.x1; });
         iv.st = tc ? 'done' : 'none'; return;
       }
       if(!cs.every(c=>c.ok)){ iv.st = 'keep'; return; }
