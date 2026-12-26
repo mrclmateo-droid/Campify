@@ -7931,7 +7931,14 @@ function bumpBpm(delta){
 // scrollSpeed is a plain number in px/second now (used to be 3 fixed presets
 // — 8..80 covers comfortably slower/faster than those ever were, in steps
 // small enough to fine-tune live instead of jumping between 3 fixed gears).
-const SPEED_MIN = 8, SPEED_MAX = 80, SPEED_STEP = 4;
+const SPEED_MIN = 1, SPEED_MAX = 80, SPEED_STEP = 4;
+const SPEED_LADDER = [1,2,3,4,5,6,8,10,12,16];
+function speedNext(v, dir){
+  v = Math.round(v);
+  if(dir > 0){ const n = SPEED_LADDER.find(x=>x > v); return Math.min(SPEED_MAX, n != null ? n : v + SPEED_STEP); }
+  if(v > 16) return Math.max(16, v - SPEED_STEP);
+  const lower = SPEED_LADDER.filter(x=>x < v); return lower.length ? lower[lower.length-1] : SPEED_MIN;
+}
 const OLD_SPEED_PRESETS = { slow: 16, medium: 30, fast: 48 };
 function normalizeScrollSpeed(){
   const v = state.settings.scrollSpeed;
@@ -7945,12 +7952,12 @@ function updateSpeedChip(){
   document.getElementById('speedVal').textContent = state.settings.scrollSpeed;
 }
 document.getElementById('btnSpeedDown').addEventListener('click', ()=>{
-  state.settings.scrollSpeed = clamp(state.settings.scrollSpeed - SPEED_STEP, SPEED_MIN, SPEED_MAX);
+  state.settings.scrollSpeed = clamp(speedNext(state.settings.scrollSpeed, -1), SPEED_MIN, SPEED_MAX);
   updateSpeedChip();
   saveState();
 });
 document.getElementById('btnSpeedUp').addEventListener('click', ()=>{
-  state.settings.scrollSpeed = clamp(state.settings.scrollSpeed + SPEED_STEP, SPEED_MIN, SPEED_MAX);
+  state.settings.scrollSpeed = clamp(speedNext(state.settings.scrollSpeed, 1), SPEED_MIN, SPEED_MAX);
   updateSpeedChip();
   saveState();
 });
@@ -10914,6 +10921,17 @@ function analyzeRaw(row, inkOnly){
   // zona de repeticiones: lo que se escribe debajo de la línea punteada (72 %) es el "×N" de la repetición, no un acorde
   const rz = [];
   for(let k=strokes.length-1;k>=0;k--){ const st = strokes[k]; if((st.bb.y0+st.bb.y1)/2 >= 0.74*RH && st.bb.y0 >= 0.6*RH && st.bb.h < 70 && st.bb.w < 120){ rz.push(st); strokes.splice(k,1); } }
+  // arco ⌒ dibujado en un compás: "sigue sonando el acorde anterior"
+  const holdArcs = [];
+  for(let k=strokes.length-1;k>=0;k--){
+    const st = strokes[k], b = st.bb, p = st.p;
+    if(p.length < 5 || b.w < 70 || b.h < 8 || b.h > 0.45*b.w || (b.y0+b.y1)/2 < 45 || (b.y0+b.y1)/2 > 140) continue;
+    const a0 = p[0], z0 = p[p.length-1];
+    if(a0[1] < b.y1 - 0.4*b.h || z0[1] < b.y1 - 0.4*b.h) continue;                       // los dos extremos abajo
+    const apex = p.reduce((q,r)=> r[1] < q[1] ? r : q, p[0]);
+    if(apex[0] < b.x0 + 0.25*b.w || apex[0] > b.x1 - 0.25*b.w) continue;                 // la cima al medio
+    holdArcs.push({ cx:(b.x0+b.x1)/2, id:st.i }); strokes.splice(k,1);
+  }
   const rcMarks = [];
   if(rz.length){
     rz.sort((p,q)=>p.bb.x0-q.bb.x0);
@@ -11119,7 +11137,7 @@ function analyzeRaw(row, inkOnly){
   bxs.forEach(x=>{ if(x - start < 40){ start = x; return; } intervals.push({ x0:start, x1:x }); start = x; });
   intervals.forEach(iv=>{ iv.b1 = bounds.find(b=> Math.abs(b.x - iv.x1) < 1.5) || null; iv.b0 = bounds.find(b=> Math.abs(b.xe - iv.x0) < 1.5) || null; });
   const open = { x0:start, x1:W };
-  return { chords, intervals, open, bxs, dotXs, Href, barIdx: bars.map(s=>s.i), barList, bounds, cas };
+  return { chords, intervals, open, bxs, dotXs, Href, barIdx: bars.map(s=>s.i), barList, bounds, cas, holdArcs };
 }
 function barText(chordsIn, iv, beats){
   if(!chordsIn.length) return '';
@@ -11429,6 +11447,12 @@ function eraseAt(row, pt){
     row.typed.ch = row.typed.ch.filter(t=> !(pt[0] >= t.x0-8 && pt[0] <= W2(t)+8 && pt[1] >= 30 && pt[1] <= 150));
     row.typed.bars = row.typed.bars.filter(b=> !(Math.abs(pt[0]-b.x) < 10));
     if(row.typed.ch.length + row.typed.bars.length !== n0) hit = true;
+    if(row.typed.blk && pt[1] >= 30 && pt[1] <= 150){
+      const xsb = (row.typed.bars || []).map(b=>b.x);
+      const n1 = row.typed.blk.length;
+      row.typed.blk = row.typed.blk.filter(m=>{ if(!m.h) return true; const nx = xsb.filter(x=>x > m.x + 20).sort((p,q)=>p-q)[0] || m.x + 240; return !(pt[0] > m.x && pt[0] < nx); });
+      if(row.typed.blk.length !== n1) hit = true;
+    }
   }
   return hit;
 }
@@ -11894,6 +11918,7 @@ function openMeasureTools(ri, x0){
     ${btn('mtRh','🎼 Rearmonizar esta línea (crea una copia)')}
     ${btn('mtSub','🔬 Dividir en corcheas / semicorcheas')}
     ${btn('mtHold','⏸ Sostener el acorde del compás anterior')}
+    ${b.hold ? btn('mtUnhold','🧽 Quitar el sostenido ⌒ de este compás') : ''}
     ${btn('mtTs','⏱ Cambiar los pulsos de este compás (2/4, 3/4…)')}
     ${btn('mtDel','🗑 Eliminar este compás')}
     </div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>`);
@@ -11931,6 +11956,7 @@ function openMeasureTools(ri, x0){
     CIF.rows.splice(ri+1, 0, cp); finish('Línea repetida');
   });
   $('mtRh').addEventListener('click', ()=>{ closeSheet(); openRehar([ri]); });
+  if($('mtUnhold')) $('mtUnhold').addEventListener('click', ()=>{ b.hold = false; b.items = []; b.blank = true; putBars(ri, bars); finish('Quité el sostenido'); });
   $('mtHold').addEventListener('click', ()=>{
     const pb = prevBar(); if(!pb || (!pb.items.length && !pb.hold)){ toast('El compás anterior no tiene acorde para sostener'); return; }
     b.items = []; b.blank = true; b.hold = true; putBars(ri, bars); finish('Sigue sonando el acorde anterior');
@@ -12257,7 +12283,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v107';
+const CIF_VER = 'v108';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12468,6 +12494,16 @@ function commitSheet(){
         n++;
       });
     });
+    (a.holdArcs || []).forEach(h=>{
+      const iv = ivs.find(v=> h.cx >= v.x0 && h.cx < v.x1);
+      if(!iv || iv.st === 'keep') return;
+      const hasCh = ((row.typed && row.typed.ch) || []).some(t=>{ const cx = t.x0 + 12; return cx >= iv.x0 && cx < iv.x1; }) || a.chords.some(c=>{ const cx = (c.x0+c.x1)/2; return cx >= iv.x0 && cx < iv.x1 && !c.isRc; });
+      if(hasCh) return;
+      row.typed = row.typed || { ch:[], bars:[] }; row.typed.blk = row.typed.blk || [];
+      const bx = iv.left ? Math.round(iv.left.xs[iv.left.xs.length-1]) : Math.round(iv.x0);
+      if(!row.typed.blk.some(m=> Math.abs(m.x - bx) <= 14)) row.typed.blk.push({ x:bx, h:1 }); else row.typed.blk.forEach(m=>{ if(Math.abs(m.x - bx) <= 14) m.h = 1; });
+      remove.add(h.id); iv.st = 'done'; n++;
+    });
     const openHas = a.chords.some(c=> !c.isRc && (c.x0+c.x1)/2 >= prevEnd);
     a.cas.forEach(cz=>{
       const cov = ivs.filter(iv=> casCovers(cz, iv));
@@ -12483,7 +12519,8 @@ function commitSheet(){
       const ls = L ? L.st : 'none';
       const rs = R ? R.st : (gi === groups.length-1 && openHas ? 'keep' : 'none');
       const bdForce = a.bounds.find(b=> Math.abs(b.x - g.xs[0]) < 2);
-      if(((ls === 'done' || rs === 'done') || (bdForce && bdForce.rc)) && ls !== 'keep' && rs !== 'keep'){
+      const rowTyped = !!(row.typed && ((row.typed.ch || []).length || (row.typed.bars || []).length));
+      if(((ls === 'done' || rs === 'done') || (bdForce && bdForce.rc) || (rowTyped && g.ids.length)) && ls !== 'keep' && rs !== 'keep'){
         g.ids.forEach(i=>remove.add(i));
         row.typed = row.typed || { ch:[], bars:[] };
         const x = Math.round(g.xs[0]);
@@ -12531,7 +12568,7 @@ window.addEventListener('resize', ()=>{ if(FIT) setTimeout(fitLayout, 120); });
 window.addEventListener('orientationchange', ()=>{ if(FIT) setTimeout(fitLayout, 300); });
 /* ---- leer: baja sola y en silencio, como el modo en vivo ---- */
 const RD = { on:false, raf:0, last:null, acc:0, hold:false };
-function rdSpeed(d){ const st = state.settings; let v = typeof st.scrollSpeed === 'number' ? st.scrollSpeed : 30; if(d){ v = Math.max(8, Math.min(80, v + d)); st.scrollSpeed = v; saveState(); } $('cpRVal').textContent = v; return v; }
+function rdSpeed(d){ const st = state.settings; let v = typeof st.scrollSpeed === 'number' ? st.scrollSpeed : 30; if(d){ v = Math.max(1, Math.min(80, speedNext(v, d > 0 ? 1 : -1))); st.scrollSpeed = v; saveState(); } $('cpRVal').textContent = v; return v; }
 function rdTick(ts){
   if(!RD.on) return;
   const w = $('cifPageWrap');
