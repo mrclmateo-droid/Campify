@@ -1470,6 +1470,10 @@ body.stage-mode .present-play{display:none !important;}
       <div style="font-size:15px; font-weight:650;">Modo cantante</div>
       <div style="font-size:12px; color:var(--text-dim);" id="singerModeSubtitle">El dedo hace scroll — el lápiz dibuja</div>
     </div>
+    <button type="button" class="btn small" id="btnSingerPlay" title="Scroll automático">▶ Auto</button>
+    <button type="button" class="btn icon" id="btnSingerSlow" title="Más lento">🐢</button>
+    <span id="singerSpeedVal" style="font-size:13px; min-width:22px; text-align:center; color:var(--text-dim);">0</span>
+    <button type="button" class="btn icon" id="btnSingerFast" title="Más rápido">🐇</button>
     <button type="button" class="btn small" id="btnSingerSymbols" title="Símbolos para pegar en la letra">Símbolos</button>
     <button type="button" class="btn small" id="btnSingerEraser" title="Borrador">Borrador</button>
     <button type="button" class="btn icon" id="btnSingerFontDown" title="Letra más chica">−</button>
@@ -3920,11 +3924,34 @@ function openSingerMode(){
   document.body.style.overflow = 'hidden';
   singerErasing = false;
   updateSingerEraserButton();
+  singerAutoStop();
   singerFontSize = 24;
   document.getElementById('singerModeLyrics').style.fontSize = singerFontSize + 'px';
   requestAnimationFrame(redrawSingerCanvas);
 }
+/* autoscroll del modo cantante: usa la misma velocidad que Presentar */
+const SG = { on:false, raf:0, acc:0, last:0 };
+function singerSpeedRefresh(){ document.getElementById('singerSpeedVal').textContent = Math.round(state.settings.scrollSpeed); const b = document.getElementById('btnSingerPlay'); b.textContent = SG.on ? '⏸ Pausa' : '▶ Auto'; b.classList.toggle('primary', SG.on); }
+function singerAutoStop(){ SG.on = false; cancelAnimationFrame(SG.raf); singerSpeedRefresh(); }
+function singerAutoTick(t){
+  if(!SG.on) return;
+  const vp = document.getElementById('singerModeViewport'), dt = Math.min(0.25, (t - SG.last) / 1000); SG.last = t;
+  if(Math.abs(vp.scrollTop - SG.acc) > 2.5) SG.acc = vp.scrollTop;          // el dedo movió la letra: seguir desde ahí
+  const pps = (typeof computeSpeedPxPerSec === 'function') ? computeSpeedPxPerSec() : state.settings.scrollSpeed;
+  SG.acc += pps * dt; vp.scrollTop = SG.acc;
+  if(vp.scrollTop + vp.clientHeight >= vp.scrollHeight - 2 && SG.acc > 4){ singerAutoStop(); return; }
+  SG.raf = requestAnimationFrame(singerAutoTick);
+}
+function singerAutoToggle(){
+  if(SG.on){ singerAutoStop(); return; }
+  const vp = document.getElementById('singerModeViewport'); SG.acc = vp.scrollTop; SG.on = true; SG.last = performance.now(); singerSpeedRefresh();
+  SG.raf = requestAnimationFrame(singerAutoTick); requestWakeLock();
+}
+document.getElementById('btnSingerPlay').addEventListener('click', singerAutoToggle);
+document.getElementById('btnSingerSlow').addEventListener('click', ()=>{ state.settings.scrollSpeed = clamp(speedNext(state.settings.scrollSpeed, -1), SPEED_MIN, SPEED_MAX); saveState(); singerSpeedRefresh(); });
+document.getElementById('btnSingerFast').addEventListener('click', ()=>{ state.settings.scrollSpeed = clamp(speedNext(state.settings.scrollSpeed, 1), SPEED_MIN, SPEED_MAX); saveState(); singerSpeedRefresh(); });
 function closeSingerMode(){
+  singerAutoStop();
   document.getElementById('singerModeScreen').classList.add('hidden');
   document.body.style.overflow = '';
 }
@@ -11154,11 +11181,18 @@ function analyzeRaw(row, inkOnly){
     if(best){ const seen = new Set([best.txt]), alts = []; leafs.sort((a,b)=>a.c2-b.c2).forEach(l=>{ if(alts.length < 3 && !seen.has(l.txt)){ seen.add(l.txt); alts.push(l.txt); } }); return { cost: best.cost / n, txt: best.txt, ok:true, alts }; }
     return { cost: 4.5, txt: '?', ok:false };
   };
-  const NG = glyphs.length, MAXL = 7;
+  const NG = glyphs.length, MAXL = 8;
   const gapAt = k => glyphs[k+1].x0 - glyphs[k].x1;           // hueco entre el glifo k y el k+1
   const CH = Href;
-  const splitPen = k => 0.9 * Math.max(0, 1 - Math.max(0, gapAt(k)) / (0.4*CH));  // partir donde casi no hay hueco, cuesta
-  const joinPen = k => 0.9 * Math.min(1, Math.max(0, gapAt(k)) / (0.4*CH));       // unir a través de un hueco grande, cuesta
+  const splitPen = k => 0.9 * Math.max(0, 1 - Math.max(0, gapAt(k)) / (0.4*CH)) * (1 + 0.5 * contLike(k));  // partir donde casi no hay hueco, cuesta (más si lo que sigue es una extensión)
+  // un glifo que no parece una raíz nueva (m, 7, #, ², etc.) o que está escrito arriba (exponente) casi siempre sigue al acorde anterior
+  const contLike = k => {
+    const a = glyphs[k], b = glyphs[k+1]; if(!b) return 0;
+    const rootish = b.tall >= 0.85 && b.root && b.root.d < 2.6 && b.list.length && b.root.d <= b.list[0].d + 0.7;
+    const sup = ((b.y0 + b.y1) / 2) < ((a.y0 + a.y1) / 2) - 0.18 * CH && (b.y1 - b.y0) < 0.8 * (a.y1 - a.y0);
+    return sup ? 0.7 : rootish ? 0 : 0.4;
+  };
+  const joinPen = k => 0.9 * Math.min(1, Math.max(0, gapAt(k)) / (0.4*CH)) * (1 - contLike(k));       // unir a través de un hueco grande, cuesta (menos si lo que sigue no parece una raíz)
   const barBetween = glyphs.map((g,k)=> k+1 < NG && bars.some(b=>{ const x = (b.bb.x0+b.bb.x1)/2; return x >= g.x1 - 6 && x <= glyphs[k+1].x0 + 6; }));
   const best = new Array(NG+1).fill(null); best[0] = { cost:0, prev:-1 };
   const segCache = {};
@@ -12381,7 +12415,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v110';
+const CIF_VER = 'v111';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
