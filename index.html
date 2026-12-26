@@ -1197,6 +1197,7 @@ body.stage-mode .present-play{display:none !important;}
         <button class="btn" id="btnExportPdfEditor" title="Exportar esta canción como PDF" style="display:none;"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg> Exportar PDF</button>
         <button class="btn" id="btnExportIrealEditor" title="Exportar la tabla de acordes para abrir en iReal Pro" style="display:none;">Exportar a iReal Pro</button>
         <button class="btn" id="btnEdTranspose" style="display:none;">Cambiar tono</button>
+        <button class="btn" id="btnEdSpell" style="display:none;">♯/♭</button>
         <button class="btn" id="btnEdMoveToComp" style="display:none;">Mover a Compositor</button>
         <button class="btn danger" id="btnEdDelete" style="display:none;"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg> Eliminar</button>
         <button class="btn ghost" id="btnEdCancel" style="display:none;">Cancelar edición</button>
@@ -4945,6 +4946,7 @@ document.getElementById('btnOpenLyricsEditorTop').addEventListener('click', open
 document.getElementById('btnEdMoreOptions').addEventListener('click', ()=>{
   const items = [
     { id:'btnEdTranspose', label:'Cambiar tono / simplificar', a:'Reescribe los acordes en otro tono, o los deja más simples', icon:'<svg viewBox="0 0 24 24"><path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4"/></svg>' },
+    { id:'btnEdSpell', label:'♯ / ♭ de toda la canción', a:'Pasa los acordes y el tono a sostenidos o bemoles (C# ↔ Db)', icon:'<svg viewBox="0 0 24 24"><path d="M8 4v14M8 10c4-2 6 0 6 3s-2 4-6 3"/></svg>' },
     { id:'btnLyrClean', label:'Limpiar espacios de la letra', a:'Junta sílabas partidas y separa palabras pegadas, con vista previa', icon:'<svg viewBox="0 0 24 24"><path d="M3 21l9-9M12 12l3-8 5 5-8 3zM7 17l-2 2"/></svg>' },
     { id:'btnEdImportPdf', label:'Importar PDF a esta canción', a:'Lee un PDF de acordes y lo pone en la letra de esta canción', icon:'<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 12v6M9 15l3-3 3 3"/></svg>' },
     { id:'btnEdDuplicate', label:'Duplicar', icon:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>' },
@@ -6251,6 +6253,66 @@ function remapChordLine(line, fn){
 function remapLyricsChords(lyrics, fn){
   return (lyrics||'').split('\n').map(l => isChordLine(l) ? remapChordLine(l, fn) : l).join('\n');
 }
+
+/* ---- ♯ / ♭ de toda la canción + acordes de la escala ---- */
+function keyPrefersFlats(key){
+  const m = (key||'').match(CHORD_TOKEN_RE); if(!m) return false;
+  const idx = NOTE_INDEX[m[1]+m[2]]; if(idx === undefined) return false;
+  const major = (/^(m(?!aj)|min)/.test(m[3]||'')) ? (idx+3)%12 : idx;
+  return [5,10,3,8,1].includes(major);
+}
+function respellTok(t, flat){
+  const m = (t||'').match(CHORD_TOKEN_RE); if(!m) return t;
+  const f = (l,a)=>{ if(!a) return l; const i = NOTE_INDEX[l+a]; return i === undefined ? l+a : (flat ? NOTES_FLAT : NOTES_SHARP)[i]; };
+  return f(m[1], m[2]) + m[3] + (m[5] ? '/' + f(m[5], m[6]) : '');
+}
+function respellChartText(txt, flat){
+  return (txt||'').replace(/\S+/g, tok=> tok.replace(/^([A-G][#b]?[^\s(<{]*)/, c=> isChordToken(c) ? respellTok(c, flat) : c));
+}
+window.__scaleChords = (k,sv,pf)=>scaleChordsFor(k,sv,pf); window.__respell = respellChartText;
+function openSpellSheet(onApply){
+  const key = document.getElementById('fKey').value.trim();
+  const txt = [document.getElementById('fLyrics').value, document.getElementById('fChartText').value, key].join(' ');
+  const hasFlat = /(^|[\s|/])[A-G]b/.test(txt), hasSharp = /[A-G]#/.test(txt);
+  const sug = key ? (keyPrefersFlats(key) ? 'flat' : 'sharp') : '';
+  const now = hasFlat && !hasSharp ? 'bemoles (♭)' : hasSharp && !hasFlat ? 'sostenidos (♯)' : hasFlat && hasSharp ? 'mezcla de ♯ y ♭' : 'sin alteraciones';
+  openSheetHtml(`<h2>♯ / ♭ de toda la canción</h2>
+    <div class="hint">Ahora: ${now}${key ? ' · tono ' + escapeHtml(key) : ''}. Cambia los acordes, el tono y la tabla; el sonido no cambia (C♯ = D♭).</div>
+    <div style="display:flex; gap:8px; margin:12px 0;">
+      <button class="btn${sug === 'sharp' ? ' primary' : ''}" data-sp="sharp" style="flex:1; font-size:20px; padding:16px 0;">♯ Sostenidos<br><small>C#  F#m  G#</small></button>
+      <button class="btn${sug === 'flat' ? ' primary' : ''}" data-sp="flat" style="flex:1; font-size:20px; padding:16px 0;">♭ Bemoles<br><small>Db  Gbm  Ab</small></button>
+    </div>
+    ${sug ? '<div class="hint">Lo que suele usarse en ' + escapeHtml(key) + ': ' + (sug === 'flat' ? '♭ bemoles' : '♯ sostenidos') + ' (resaltado).</div>' : ''}
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button></div>`);
+  document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.querySelectorAll('#sheetBody [data-sp]').forEach(b=> b.addEventListener('click', ()=>{
+    const flat = b.dataset.sp === 'flat';
+    const set = (id, v)=>{ const el = document.getElementById(id); if(el && el.value !== v){ el.value = v; el.dispatchEvent(new Event('input', { bubbles:true })); } };
+    if(key) set('fKey', respellTok(key, flat));
+    set('fLyrics', remapLyricsChords(document.getElementById('fLyrics').value, tok=> respellTok(tok, flat)));
+    set('fChartText', respellChartText(document.getElementById('fChartText').value, flat));
+    if(onApply) onApply(flat);
+    closeSheet(); toast(flat ? 'Pasé todo a bemoles ♭' : 'Pasé todo a sostenidos ♯');
+  }));
+}
+function scaleChordsFor(keyLabel, sevenths, pref){
+  const k = parseKeyLabel(keyLabel); if(!k) return [];
+  const flat = pref === 'flat' ? true : pref === 'sharp' ? false : keyPrefersFlats(keyLabel), N = flat ? NOTES_FLAT : NOTES_SHARP;
+  const R = ['I','II','III','IV','V','VI','VII'];
+  const defs = k.isMinor
+    ? [[0,'m','i'],[2,'dim','ii°'],[3,'','III'],[5,'m','iv'],[7,'m','v'],[8,'','VI'],[10,'','VII'],[7,'','V']]
+    : [[0,'','I'],[2,'m','ii'],[4,'m','iii'],[5,'','IV'],[7,'','V'],[9,'m','vi'],[11,'dim','vii°']];
+  return defs.map(([o,q,r])=>{
+    const root = N[(k.tonic + o) % 12];
+    let suf = q;
+    if(sevenths){
+      const dom = !k.isMinor && o === 7 || (k.isMinor && o === 7 && q === '');
+      suf = q === 'dim' ? 'm7b5' : dom ? '7' : q === 'm' ? 'm7' : 'maj7';
+    }
+    return { text: root + suf, rn: r };
+  });
+}
+document.getElementById('btnEdSpell').addEventListener('click', ()=>openSpellSheet(null));
 document.getElementById('btnEdTranspose').addEventListener('click', ()=>{
   let semis = 0, level = '';
   const lyr = document.getElementById('fLyrics').value;
@@ -11826,10 +11888,22 @@ function openJumpSheet(ri, x0){
 function openEmptySheet(ri, iv){
   const row = CIF.rows[ri];
   const btn = (v,l)=>`<button class="btn" data-t="${v}" style="flex:1; font-size:20px; padding:14px 0;">${l}</button>`;
+  let keyL = ($('fKey').value || '').trim();
+  if(!parseKeyLabel(keyL)){
+    const cs = []; CIF.rows.forEach(r=>{ if(r.typed) (r.typed.ch || []).forEach(t=>{ const m = (t.text || '').match(CHORD_TOKEN_RE); if(m && NOTE_INDEX[m[1]+m[2]] !== undefined) cs.push({ root:NOTE_INDEX[m[1]+m[2]], quality:qualityBucket(m[3]) }); }); });
+    keyL = detectKeyFromChords(cs) || '';
+  }
+  const sev = !!state.settings.diaSev;
+  let pref = /^[A-G]b/.test(keyL) && ($('fKey').value || '').trim() ? 'flat' : /^[A-G]#/.test(($('fKey').value || '').trim()) ? 'sharp' : '';
+  if(!pref){ let fl = 0, sh = 0; CIF.rows.forEach(r=>{ if(r.typed) (r.typed.ch || []).forEach(t=>{ if(/^[A-G]b/.test(t.text || '')) fl++; else if(/^[A-G]#/.test(t.text || '')) sh++; }); }); pref = fl > sh ? 'flat' : sh > fl ? 'sharp' : ''; }
+  const sc = keyL ? scaleChordsFor(keyL, sev, pref) : [];
+  const scaleStrip = sc.length ? `<div class="hint">Acordes de ${escapeHtml(keyL)} <button class="btn small" id="cifDiaSev" style="margin-left:8px;">${sev ? 'con 7ª ✓' : 'con 7ª'}</button></div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 12px;">${sc.map(c=>`<button class="btn" data-t="${c.text}" style="flex:1 1 22%; padding:8px 2px; font-size:18px; line-height:1.1;">${c.text}<br><small style="opacity:.6; font-size:11px;">${c.rn}</small></button>`).join('')}</div>` : '';
   openSheetHtml(`<h2>Compás vacío</h2>
     <div style="display:flex; gap:8px; margin:10px 0;">${btn('N.C.','N.C.')}${btn('%','%  repetir')}</div>
     <button class="btn small" id="cifEmptyJump" style="margin-bottom:8px;">Marca de salto (D.C., D.S., Coda…)</button>
     <button class="btn small" id="cifEmptyMeas" style="margin-bottom:8px;">🧩 Compás: insertar, copiar, unir, repetir, eliminar…</button>
+    ${scaleStrip}
     <div class="hint">O escribí el acorde</div>
     <div class="field"><input type="text" id="cifEmptyIn" autocapitalize="off" autocorrect="off" spellcheck="false" style="font-size:26px;"></div>
     <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="cifEmptyOk" style="flex:1;">Listo</button></div>`);
@@ -11841,6 +11915,7 @@ function openEmptySheet(ri, iv){
     row.typed.ch.push({ x0, x1: x0 + 46*txt.length, text:txt });
     closeSheet(); snap(); cifSave(); renderRowAt(ri); updateInfo();
   };
+  if($('cifDiaSev')) $('cifDiaSev').addEventListener('click', ()=>{ state.settings.diaSev = !state.settings.diaSev; saveState(); closeSheet(); openEmptySheet(ri, iv); });
   $('cifEmptyJump').addEventListener('click', ()=>{ closeSheet(); openJumpSheet(ri, iv.x0); });
   $('cifEmptyMeas').addEventListener('click', ()=>{ closeSheet(); openMeasureTools(ri, iv.x0 + 20); });
   $('sheetCancel').addEventListener('click', closeSheet);
@@ -12283,7 +12358,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v108';
+const CIF_VER = 'v109';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12394,7 +12469,7 @@ function cifPrint(sz){
   setTimeout(()=>window.print(), 150);
 }
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
+  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar toda la canción a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
@@ -12409,6 +12484,14 @@ $('btnCifMore').addEventListener('click', ()=>{
       const mo = new MutationObserver(()=>{ if(ov.classList.contains('hidden')) back(); });
       document.getElementById('btnEdTranspose').click();
       mo.observe(ov, { attributes:true, attributeFilter:['class'] });
+      return;
+    }
+    if(b.dataset.more === '@spell'){
+      execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
+      openSpellSheet(flat=>{
+        CIF.rows.forEach(r=>{ if(r.typed) (r.typed.ch || []).forEach(t=>{ t.text = respellTok(t.text, flat); }); });
+        snap(); cifSave(); renderAll(); try{ autoSync(); }catch(e){}
+      });
       return;
     }
     if(b.dataset.more === '@lyrics'){ cifOpenLyrics(); return; }
