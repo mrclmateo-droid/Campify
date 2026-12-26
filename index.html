@@ -3170,7 +3170,7 @@ function renderLibrary(){
       state.settings.lastSongId = card.dataset.id;
       ui.activeTracklistId = null;
       saveState();
-      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__openCifrado(card.dataset.id, true); return; }
+      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__cifTl = null; window.__openCifrado(card.dataset.id, true); return; }
       openPresent(card.dataset.id);
     };
     card.addEventListener('click', open);
@@ -6668,6 +6668,7 @@ function renderTracklistDetail(){
     el.addEventListener('click', ()=>{
       state.settings.lastTracklistId = tl.id;
       saveState();
+      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__cifTl = tl.id; window.__openCifrado(el.dataset.openId, true); return; }
       openPresent(el.dataset.openId, tl.id);
     });
   });
@@ -6741,6 +6742,7 @@ document.getElementById('btnTlPlay').addEventListener('click', ()=>{
   if(!tl || !tl.songIds.length){ toast('Agrega canciones primero'); return; }
   state.settings.lastTracklistId = tl.id;
   saveState();
+  if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__cifTl = tl.id; window.__openCifrado(tl.songIds[0], true); return; }
   openPresent(tl.songIds[0], tl.id);
 });
 
@@ -12824,7 +12826,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v116';
+const CIF_VER = 'v117';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12915,7 +12917,7 @@ $('btnCloseCif').addEventListener('click', ()=>{
   execPend(); cifSave();
   if(ui.appMode !== 'cifrado'){ closeCif(); return; }
   clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
-  const leave = ()=>{ closeCif(); closeChartEditorScreen(); switchView('library', true); renderLibrary(); };
+  const leave = ()=>{ closeCif(); closeChartEditorScreen(); const tid = window.__cifTl; window.__cifTl = null; if(tid && state.tracklists.some(t=>t.id===tid)){ switchView('tracklists', true); openTracklistDetail(tid); } else { switchView('library', true); renderLibrary(); } };
   if(edIsDirty()) edAskLeave(leave); else leave();
 });
 $('btnCifUndo').addEventListener('click', ()=>{ if(SI > 0){ SI--; CIF.rows = JSON.parse(STACK[SI]); cifSave(); renderAll(); undoBtns(); } });
