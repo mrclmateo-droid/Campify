@@ -7619,7 +7619,7 @@ function songToIrealRaw(song){
 function tracklistToIrealUrl(name, songs){
   return 'irealbook://' + encodeURIComponent(songs.map(songToIrealRaw).join('===') + '===' + (name || 'Lista').replace(/=/g, ''));
 }
-window.__irealUrl = songToIrealUrl;
+window.__irealUrl = songToIrealUrl; window.__irealLink = t=>irealLinkToSongs(t);
 function songToIrealHtml(song){
   const url = songToIrealUrl(song);
   const title = escapeHtml(song.title || 'Sin título');
@@ -9159,8 +9159,8 @@ function irealLinkToSongs(text){
   links.forEach(link=>{
     const plain = link.startsWith('irealbook://');
     let data; try{ data = decodeURIComponent(link.replace(/^irealb(?:ook)?:\/\//, '')); }catch(e){ return; }
-    const songs = data.split('==='); songs.pop();                         // el último trozo es el nombre de la playlist
-    songs.forEach(sg=>{
+    const songs = data.split('==='); if(songs.length > 1) songs.pop(); const songsF = songs.filter(x=>x.trim());                         // el último trozo es el nombre de la playlist
+    songsF.forEach(sg=>{
       const f = sg.split('=');
       const mi = f.findIndex(x=>x.startsWith('1r34LbKcu7'));
       let music = mi >= 0 ? irealUnscramble(f[mi].slice(10)) : (plain ? f[3] : (f[5] || ''));
@@ -12828,7 +12828,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v118';
+const CIF_VER = 'v119';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
