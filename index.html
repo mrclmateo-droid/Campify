@@ -1323,7 +1323,7 @@ body.stage-mode .present-play{display:none !important;}
           <label class="switch"><input type="checkbox" id="chkMetronome"><span class="track"></span><span class="thumb"></span></label>
         </div>
         <div class="settings-row">
-          <div><div class="label">Mantener pantalla activa</div><div class="desc">Wake Lock durante la presentación (si el navegador lo permite)</div></div>
+          <div><div class="label">Mantener pantalla activa</div><div class="desc">Evita que se apague la pantalla al presentar, tocar o leer la hoja (si el navegador lo permite)</div></div>
           <label class="switch"><input type="checkbox" id="chkWakeLock" checked><span class="track"></span><span class="thumb"></span></label>
         </div>
       </div>
@@ -1349,7 +1349,7 @@ body.stage-mode .present-play{display:none !important;}
       <h2 class="settings-section-title">Datos y respaldo</h2>
       <div class="settings-group">
         <div class="settings-row">
-          <div><div class="label">Exportar biblioteca</div><div class="desc">Descarga canciones y tracklists en JSON</div></div>
+          <div><div class="label">Exportar biblioteca</div><div class="desc" id="backupDesc">Descarga canciones, tracklists, tu letra y ajustes en JSON</div></div>
           <button class="btn small" id="btnExport">Exportar</button>
         </div>
         <div class="settings-row">
@@ -7107,9 +7107,29 @@ async function shareOrDownloadJson(dataObj, filename){
 }
 document.getElementById('btnExport').addEventListener('click', async ()=>{
   const filename = 'cancionero-backup-' + new Date().toISOString().slice(0,10) + '.json';
-  await shareOrDownloadJson({songs:state.songs, tracklists:state.tracklists}, filename);
+  await shareOrDownloadJson({songs:state.songs, tracklists:state.tracklists, settings:state.settings, tpl: (window.__tplApi ? window.__tplApi.get() : {}), app:'cro-chords', exportedAt:new Date().toISOString()}, filename);
+  state.settings.lastBackup = Date.now(); saveState(); backupDescRefresh();
   toast('Biblioteca exportada');
 });
+function backupDescRefresh(){
+  const el = document.getElementById('backupDesc'); if(!el) return;
+  const t = state.settings.lastBackup;
+  el.textContent = 'Canciones, tracklists, tu letra y ajustes en JSON · ' + (t ? 'último respaldo: ' + new Date(t).toLocaleDateString('es-UY') : 'todavía no hiciste ninguno');
+}
+setTimeout(backupDescRefresh, 600);
+// recordatorio de respaldo: si pasaron más de 14 días (y no se preguntó en los últimos 3)
+setTimeout(()=>{
+  try{
+    const DAY = 86400000, now = Date.now(), st = state.settings;
+    if(state.songs.length < 3) return;
+    if(!st.lastBackup && !st.backupSince){ st.backupSince = now; saveState(); return; }
+    const ref = st.lastBackup || st.backupSince;
+    if(now - ref < 14*DAY || now - (st.backupAskedAt || 0) < 3*DAY) return;
+    st.backupAskedAt = now; saveState();
+    const d = Math.floor((now - ref) / DAY);
+    confirmSheet('¿Hacemos un respaldo?', st.lastBackup ? `Hace ${d} días que no exportás tu biblioteca. Un respaldo te salva si se borra el navegador o cambiás de iPad.` : `Todavía no exportaste tu biblioteca (${state.songs.length} canciones). Un respaldo te salva si se borra el navegador o cambiás de iPad.`, ()=>document.getElementById('btnExport').click(), 'Respaldar ahora');
+  }catch(e){}
+}, 4500);
 document.getElementById('btnExportSpecific').addEventListener('click', ()=>{
   const selected = new Set();
   const artists = [...new Set(state.songs.map(s=>s.artist).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
@@ -7180,6 +7200,8 @@ document.getElementById('fileImport').addEventListener('change', e=>{
           state.tracklists.push(tl);
         });
       }
+      if(data.tpl && typeof data.tpl === 'object' && window.__tplApi) window.__tplApi.merge(data.tpl);
+      if(data.settings && typeof data.settings === 'object'){ Object.keys(data.settings).forEach(k=>{ if(!(k in state.settings) && k !== 'lastBackup') state.settings[k] = data.settings[k]; }); }
       saveState();
       renderLibrary();
       toast(`Importado: ${added} canción(es)`);
@@ -8246,7 +8268,7 @@ function setupMetronome(){
 
 /* ---- Wake Lock API ---- */
 async function requestWakeLock(){
-  if(!state.settings.wakeLock) return;
+  if(!state.settings.wakeLock || ui.wakeLockSentinel) return;
   try{
     if('wakeLock' in navigator){
       ui.wakeLockSentinel = await navigator.wakeLock.request('screen');
@@ -8263,7 +8285,7 @@ function releaseWakeLock(){
   }
 }
 document.addEventListener('visibilitychange', ()=>{
-  if(document.visibilityState === 'visible' && !presentEl.classList.contains('hidden')){
+  if(document.visibilityState === 'visible' && (!presentEl.classList.contains('hidden') || !document.getElementById('cifScreen').classList.contains('hidden'))){
     requestWakeLock();
   }
 });
@@ -10840,6 +10862,7 @@ Object.keys(PROTO).forEach(sym=>{
 }); }
 const TPL_KEY = 'cro.cif.tpl.v2';
 let TPL = {}, TPLV = 0;
+window.__tplApi = { get:()=>TPL, merge:(o)=>{ let n = 0; Object.keys(o||{}).forEach(k=>{ if(!(k in TPL)){ TPL[k] = o[k]; n++; } }); if(n){ try{ localStorage.setItem(TPL_KEY, JSON.stringify(TPL)); TPLV++; }catch(e){} } return n; } };
 try{ TPL = JSON.parse(localStorage.getItem(TPL_KEY) || '{}') || {}; }catch(e){ TPL = {}; }
 const saveTpl = ()=>{ try{ localStorage.setItem(TPL_KEY, JSON.stringify(TPL)); }catch(e){} };
 
@@ -12338,7 +12361,7 @@ function openCif(){
   if(!Array.isArray(CIF.rows)) CIF.rows = [];
   CIF.rows.forEach(r=>{ if(r.s) r.s.forEach(st=>{ if(st.id == null) st.id = uid(); }); });
   STACK = []; SI = -1; snap();
-  $('cifScreen').classList.remove('hidden');
+  $('cifScreen').classList.remove('hidden'); requestWakeLock();
   applyCifFont();
   $('cifSong').textContent = ((document.getElementById('fTitle').value || '').trim() || 'Nueva canción'); $('cifVer').textContent = CIF_VER;
   renderAll(); snap();
@@ -12358,7 +12381,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v109';
+const CIF_VER = 'v110';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12423,7 +12446,7 @@ function cifOpenInfo(){
       });
 }
 $('cifHead').addEventListener('click', cifOpenInfo);
-function closeCif(){ cifPersist(); if(PLAYER) cifPlayerMode(false); clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); }
+function closeCif(){ cifPersist(); if(PLAYER) cifPlayerMode(false); clearTimeout(AUTOT); READY = false; window.__cifOnly = null; $('cifScreen').classList.add('hidden'); if(presentEl.classList.contains('hidden')) releaseWakeLock(); }
 $('btnChartCif').addEventListener('click', openCif);
 function cifGoMode(m){
   execPend(); cancelPend(true);
