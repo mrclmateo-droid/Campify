@@ -11850,6 +11850,8 @@ const pathOf = s=>{
 };
 function typedHtml(text, x0, nextX){
   const acc = z => z;
+  { const cp = parseInt((document.getElementById('fCapo') || {}).value, 10) || 0;
+    if(cp > 0 && isChordToken(text)) text = respellTok(transposeToken(text, -cp), true); }
   const m = text.match(/^([A-G][#b]?)(m(?!aj))?([^\/]*)(?:\/([A-G][#b]?))?$/);
   let big, ext = '', bass = '';
   if(m){ big = acc(m[1]) + (m[2] || ''); ext = m[3]; bass = m[4] ? '/' + acc(m[4]) : ''; }
@@ -12826,7 +12828,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v117';
+const CIF_VER = 'v118';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12883,10 +12885,28 @@ function cifOpenInfo(){
         <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="ciOk" style="flex:1;">Guardar</button></div>`);
       $('sheetCancel').addEventListener('click', closeSheet);
       $('ciOk').addEventListener('click', ()=>{
+        const keyBefore = parseKeyLabel($('fKey').value), keyBeforeTxt = $('fKey').value.trim(), capoBefore = $('fCapo').value.trim();
         [['fTitle','ciTitle'],['fArtist','ciArtist'],['fKey','ciKey'],['fBpm','ciBpm'],['fCapo','ciCapo'],['fNotes','ciNotes']].forEach(([f,c])=>{ $(f).value = $(c).value.trim(); });
         cifHeadRender();
         closeSheet(); cifPersist(); if(ui.appMode !== 'cifrado'){ /* en los otros modos se guarda con Guardar */ }
         try{ cpRefresh(); }catch(e){}
+        const keyAfterTxt = $('fKey').value.trim(), keyAfter = parseKeyLabel(keyAfterTxt);
+        if($('fCapo').value.trim() !== capoBefore){ cifSave(); renderAll(); }
+        if(keyBefore && keyAfter && keyBefore.tonic !== keyAfter.tonic && CIF.rows.some(r=>r.k==='row' && r.typed && r.typed.ch && r.typed.ch.length)){
+          let d = (keyAfter.tonic - keyBefore.tonic + 12) % 12; if(d > 6) d -= 12;
+          confirmSheet('¿Cambiar también los acordes?', 'El tono pasó de ' + keyBeforeTxt + ' a ' + keyAfterTxt + '. ¿Transporto los acordes de la hoja ' + (d > 0 ? 'subiendo ' : 'bajando ') + Math.abs(d) + (Math.abs(d) === 1 ? ' semitono' : ' semitonos') + '?', ()=>{
+            const flat = keyPrefersFlats(keyAfterTxt); let ink = false;
+            CIF.rows.forEach((r,ri)=>{
+              if(r.k !== 'row') return;
+              if(r.s && r.s.length) ink = true;
+              if(!r.typed || !r.typed.ch || !r.typed.ch.length) return;
+              try{ const fb = rowBarsFull(ri); fb.bars.forEach(q=> (q.items||[]).forEach(it=>{ if(isChordToken(it.text)) it.text = respellTok(transposeToken(it.text, d), flat); })); putBars(ri, fb.bars); }catch(e){}
+            });
+            snap(); cifSave(); renderAll();
+            toast(ink ? 'Acordes transportados (lo escrito a mano no cambia)' : 'Acordes transportados');
+          }, 'Transponer');
+          return;
+        }
         toast('Datos guardados');
       });
 }
