@@ -1090,6 +1090,8 @@ body.stage-mode .present-play{display:none !important;}
           </button>
           <input type="file" id="filePdfImport" accept="application/pdf" multiple class="hidden">
           <input type="file" id="filePdfPlaylistImport" accept="application/pdf" multiple class="hidden">
+          <input type="file" id="fileIrealXml" accept=".musicxml,.xml,text/xml,application/xml" multiple class="hidden">
+          <button class="btn hidden" id="btnImportIreal" type="button"></button>
           <input type="file" id="filePdfGridImport" accept="application/pdf" multiple class="hidden">
         </div>
       </div>
@@ -8854,6 +8856,113 @@ function parseSongTextEs(raw){
 // runs positioned at overlapping coordinates, and sorting by position
 // interleaves their characters into garbage. PDF.js's getTextContent()
 // already returns items in stream order, so we deliberately never re-sort.
+
+/* ---- Importar iReal Pro (MusicXML .musicxml / .xml) ---- */
+function musicXmlToSongs(xmlText, fileName){
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if(doc.querySelector('parsererror')) throw new Error('XML inválido');
+  const roots = [...doc.getElementsByTagName('score-partwise')];
+  const q1 = (el, tag)=>{ const n = el.getElementsByTagName(tag)[0]; return n ? n : null; };
+  const txt = (el, tag)=>{ const n = q1(el, tag); return n ? n.textContent.trim() : ''; };
+  const KIND = { major:'', minor:'m', dominant:'7', 'minor-seventh':'m7', 'major-seventh':'maj7', diminished:'dim', augmented:'aug', 'suspended-fourth':'sus4', 'suspended-second':'sus2', 'dominant-ninth':'9', 'half-diminished':'m7b5', 'diminished-seventh':'dim7', 'major-sixth':'6', 'minor-sixth':'m6', 'major-minor':'m(maj7)', 'dominant-11th':'11', 'dominant-13th':'13', 'minor-ninth':'m9', 'major-ninth':'maj9', power:'5', 'dominant-seventh':'7' };
+  const NORM = t=> t.replace(/^-/, 'm').replace(/^\^/, 'maj').replace(/^h7?$/, 'm7b5').replace(/^o7?$/, 'dim7').replace(/^o$/, 'dim').replace(/^\+/, 'aug');
+  const acc = a=> a === '-1' ? 'b' : a === '1' ? '#' : a === '-2' ? 'bb' : a === '2' ? '##' : '';
+  const chordOf = h=>{
+    const r = q1(h, 'root'); if(!r) return '';
+    let n = txt(r, 'root-step') + acc(txt(r, 'root-alter'));
+    const k = q1(h, 'kind'); let suf = '';
+    if(k){ const t = k.getAttribute('text'); suf = (t !== null && t !== '' && t !== 'N.C.') ? NORM(t) : (t === '' && KIND[k.textContent.trim()] === '' ? '' : (KIND[k.textContent.trim()] || '')); }
+    [...h.getElementsByTagName('degree')].forEach(d=>{
+      const v = txt(d, 'degree-value'), a = txt(d, 'degree-alter'), ty = txt(d, 'degree-type');
+      if(ty === 'add' || ty === 'alter') suf += (a === '-1' ? 'b' : a === '1' ? '#' : (ty === 'add' ? 'add' : '')) + v;
+      else if(ty === 'subtract') suf += 'no' + v;
+    });
+    n += suf;
+    const b = q1(h, 'bass'); if(b) n += '/' + txt(b, 'bass-step') + acc(txt(b, 'bass-alter'));
+    return n;
+  };
+  const MAJ = { '-7':'Cb','-6':'Gb','-5':'Db','-4':'Ab','-3':'Eb','-2':'Bb','-1':'F','0':'C','1':'G','2':'D','3':'A','4':'E','5':'B','6':'F#','7':'C#' };
+  const MIN = { '-7':'Abm','-6':'Ebm','-5':'Bbm','-4':'Fm','-3':'Cm','-2':'Gm','-1':'Dm','0':'Am','1':'Em','2':'Bm','3':'F#m','4':'C#m','5':'G#m','6':'D#m','7':'A#m' };
+  return roots.map((root, si)=>{
+    const part = root.getElementsByTagName('part')[0]; if(!part) return null;
+    const title = txt(root, 'work-title') || (fileName || 'Canción').replace(/\.[^.]+$/, '');
+    const comp = [...root.getElementsByTagName('creator')].find(c=>c.getAttribute('type') === 'composer');
+    let key = '', bpm = 0, ts = '4/4', div = 1, beatsNow = 4;
+    const secs = []; let cur = null; const notes = []; const warns = [];
+    const ms = [...part.getElementsByTagName('measure')];
+    let endingNum = '';
+    ms.forEach((m, mi)=>{
+      const num = m.getAttribute('number') || String(mi+1);
+      const att = q1(m, 'attributes');
+      if(att){
+        const d = q1(att, 'divisions'); if(d) div = parseFloat(d.textContent) || div;
+        const kk = q1(att, 'key'); if(kk && !key){ const f = txt(kk, 'fifths'), mode = txt(kk, 'mode'); key = (mode === 'minor' ? MIN : MAJ)[f] || ''; }
+        const t = q1(att, 'time'); if(t){ ts = txt(t, 'beats') + '/' + txt(t, 'beat-type'); beatsNow = parseInt(txt(t, 'beats'), 10) || 4; }
+      }
+      [...m.getElementsByTagName('sound')].forEach(sn=>{ const tp = parseFloat(sn.getAttribute('tempo')); if(tp && !bpm) bpm = Math.round(tp); });
+      const reh = [...m.getElementsByTagName('rehearsal')].map(x=>x.textContent.trim()).filter(Boolean);
+      if(reh.length || !cur){ cur = { label: reh[0] || 'A', ts, measures:[], fwd:null, back:null }; secs.push(cur); }
+      // acordes con su posición (en negras)
+      let pos = 0; const hs = [];
+      [...m.children].forEach(ch=>{
+        if(ch.tagName === 'harmony') hs.push({ at: pos, c: chordOf(ch) });
+        else if(ch.tagName === 'note'){ if(!q1(ch, 'chord')){ const du = parseFloat(txt(ch, 'duration')) || 0; pos += du / div; } }
+        else if(ch.tagName === 'forward'){ pos += (parseFloat(txt(ch, 'duration')) || 0) / div; }
+      });
+      const total = Math.max(beatsNow, Math.round(pos) || beatsNow);
+      let text = '';
+      const real = hs.filter(h=>h.c);
+      if(real.length === 1) text = real[0].c;
+      else if(real.length > 1){
+        const even = real.every((h,i)=> Math.abs(h.at - i*total/real.length) < 0.01);
+        if(even) text = real.map(h=>h.c).join(' ');
+        else { const cells = Array(total).fill('.'); real.forEach(h=>{ cells[Math.min(total-1, Math.round(h.at))] = h.c; }); text = cells.join(' '); }
+      }
+      // compás con métrica distinta a la de la sección
+      if(ts !== cur.ts) text = text + (text ? ' ' : '') + '<' + ts + '>', text = text.trim();
+      // barras, repeticiones, finales
+      const bl = [...m.getElementsByTagName('barline')];
+      let isFwd = false, isBack = false, endStart = '', endStop = false;
+      bl.forEach(b=>{
+        const rp = q1(b, 'repeat'); if(rp){ if(rp.getAttribute('direction') === 'forward') isFwd = true; else isBack = true; }
+        const en = q1(b, 'ending'); if(en){ const ty = en.getAttribute('type'); if(ty === 'start') endStart = en.getAttribute('number') || '1'; else endStop = true; }
+      });
+      if(endStart) endingNum = endStart.split(/[,\s]+/)[0];
+      const ending = endingNum;
+      if(endStop) endingNum = '';
+      if(ending) text = (text || '') + '(' + ending + ')';
+      // saltos
+      let jump = '';
+      [...m.getElementsByTagName('direction')].forEach(d=>{
+        if(q1(d, 'coda')) jump = 'Coda'; if(q1(d, 'segno')) jump = 'Segno';
+        const sn = q1(d, 'sound'); if(sn){ if(sn.getAttribute('tocoda')) jump = 'Al Coda'; if(sn.getAttribute('dacapo')) jump = 'D.C.'; if(sn.getAttribute('dalsegno')) jump = 'D.S.'; if(sn.getAttribute('fine')) jump = 'Fine'; }
+      });
+      [...m.getElementsByTagName('words')].forEach(w=>{
+        const t = w.textContent.trim(); if(!t) return;
+        const hit = JUMP_TAGS.find(j=>j.toLowerCase() === t.toLowerCase());
+        if(hit) jump = hit; else notes.push('c.' + num + ': ' + t);
+      });
+      if(jump) text = (text || '') + '{' + jump + '}';
+      cur.measures.push(text);
+      cur.pairs = cur.pairs || []; cur.hasEnd = cur.hasEnd || !!ending;
+      if(isFwd) cur.openAt = cur.measures.length - 1;
+      if(isBack){ cur.pairs.push([cur.openAt === undefined ? 0 : cur.openAt, cur.measures.length - 1]); cur.openAt = undefined; }
+    });
+    const lines = [];
+    secs.forEach(sc=>{
+      const last = sc.measures.length - 1, pr = sc.pairs || [];
+      const main = pr.find(x=> x[0] === 0 && (x[1] === last || sc.hasEnd));
+      const full = !!main;
+      pr.filter(x=>x !== main).forEach(x=> warns.push('Sección ' + sc.label + ': repetición parcial del compás ' + (x[0]+1) + ' al ' + (x[1]+1) + ' sin marcar.'));
+      lines.push('[' + sc.label + (full ? ' ×2' : '') + (sc.ts && sc.ts !== '4/4' ? ' ' + sc.ts : '') + ']');
+      for(let i = 0; i < sc.measures.length; i += 4) lines.push(sc.measures.slice(i, i+4).join(' | '));
+    });
+    const sections = parseChartText(lines.join('\n')).sections;
+    const note = [notes.length ? 'iReal: ' + notes.join(' · ') : '', ...warns].filter(Boolean).join(' ');
+    return { title, artist: comp ? comp.textContent.trim() : '', key, bpm: bpm || 100, sections, notes: note, src:'iReal Pro' };
+  }).filter(Boolean);
+}
+
 async function pdfPlaylistToSongs(file){
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({data: buf}).promise;
@@ -8999,7 +9108,7 @@ function renderPdfPlaylistReview(){
   const includedCount = pdfPlaylistPending.filter(s => s.include).length;
   openSheetHtml(`
     <h2>Revisar canciones (${pdfPlaylistPending.length})</h2>
-    <div class="hint" style="margin:-4px 0 4px;">Reconstruido desde el PDF — desmarca las que no quieras importar, y revisa las que tengan advertencia antes de usarlas en vivo.</div>
+    <div class="hint" style="margin:-4px 0 4px;">Reconstruido desde el archivo — desmarca las que no quieras importar, y revisa las que tengan advertencia antes de usarlas en vivo.</div>
     <div class="picker-list" id="pdfPlaylistList" style="max-height:50vh; overflow-y:auto;">${rows}</div>
     <div class="sheet-actions">
       <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
@@ -9019,7 +9128,7 @@ function renderPdfPlaylistReview(){
       const isChart = Array.isArray(s.sections);
       state.songs.push({
         id: uid(), title: s.title, artist: s.artist || '', bpm: s.bpm || 100, key: s.key || '',
-        notes: s.notes ? 'Importado de PDF. ' + s.notes : 'Importado de PDF.',
+        notes: s.notes ? 'Importado de ' + (s.src || 'PDF') + '. ' + s.notes : 'Importado de ' + (s.src || 'PDF') + '.',
         lyrics: isChart ? '' : (s.lyrics || ''),
         chordChart: { sections: isChart ? s.sections : [] },
         transpose: 0, capo: 0, updatedAt: todayISO()
@@ -9032,6 +9141,17 @@ function renderPdfPlaylistReview(){
   });
 }
 
+document.getElementById('btnImportIreal').addEventListener('click', ()=>document.getElementById('fileIrealXml').click());
+document.getElementById('fileIrealXml').addEventListener('change', async e=>{
+  const files = [...e.target.files]; e.target.value = ''; if(!files.length) return;
+  const all = []; let bad = 0;
+  for(const f of files){
+    try{ all.push(...musicXmlToSongs(await f.text(), f.name)); }catch(err){ console.error(err); bad++; }
+  }
+  if(!all.length){ toast('No pude leer ese archivo. Tiene que ser el MusicXML (.musicxml o .xml) exportado desde iReal Pro'); return; }
+  if(bad) toast(bad + ' archivo(s) no se pudieron leer');
+  openPdfPlaylistReview(all);
+});
 document.getElementById('btnImportPdfPlaylist').addEventListener('click', ()=>{
   if(typeof pdfjsLib === 'undefined'){
     toast('No se pudo cargar el lector de PDF — revisa tu conexión a internet e intenta de nuevo');
@@ -9461,6 +9581,7 @@ document.getElementById('btnImportUnified').addEventListener('click', ()=>{
     ['btnImportPdf','PDF de acordes','Un PDF con acordes sobre la letra (La Cuerda, Songsterr…)', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'],
     ['btnImportLink','Link de Songsterr o texto pegado','Pegás el link, o el texto que copiaste de la página', '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'],
     ['btnImportPdfPlaylist','PDF con varias canciones','Un cancionero o playlist (iReal Pro): crea una canción por página', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M8 12h8M8 16h8"/>'],
+    ['btnImportIreal','Archivo de iReal Pro (MusicXML)','Una canción exportada como MusicXML (.musicxml): trae secciones, repeticiones y finales', '<path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/>'],
     ['btnImportPdfGrid','PDF de tabla por compás','Tabla de acordes numerada por compás (Chord ai)', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><rect x="7" y="11" width="4" height="4"/><rect x="13" y="11" width="4" height="4"/>']
   ];
   openSheetHtml(`
@@ -12473,7 +12594,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v112';
+const CIF_VER = 'v113';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
