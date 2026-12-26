@@ -1090,7 +1090,7 @@ body.stage-mode .present-play{display:none !important;}
           </button>
           <input type="file" id="filePdfImport" accept="application/pdf" multiple class="hidden">
           <input type="file" id="filePdfPlaylistImport" accept="application/pdf" multiple class="hidden">
-          <input type="file" id="fileIrealXml" accept=".musicxml,.xml,text/xml,application/xml" multiple class="hidden">
+          <input type="file" id="fileIrealXml" accept=".musicxml,.xml,.html,.htm,.txt,text/xml,application/xml,text/html,text/plain" multiple class="hidden">
           <button class="btn hidden" id="btnImportIreal" type="button"></button>
           <input type="file" id="filePdfGridImport" accept="application/pdf" multiple class="hidden">
         </div>
@@ -1131,7 +1131,7 @@ body.stage-mode .present-play{display:none !important;}
       <div id="tlListView">
         <div class="view-header">
           <div><h1>Tracklists</h1><div class="sub">Listas para ensayos y shows</div></div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn" id="btnTlFromTitles">📋 Desde lista de títulos</button><button class="btn primary" id="btnNewTracklist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Nueva lista</button></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn" id="btnTlFromTitles">📋 Desde lista de títulos</button><button class="btn" id="btnTlMerge">⇄ Unir listas</button><button class="btn primary" id="btnNewTracklist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Nueva lista</button></div>
         </div>
         <div id="tlList" class="tl-list"></div>
       </div>
@@ -1144,6 +1144,7 @@ body.stage-mode .present-play{display:none !important;}
           </div>
           <button class="btn icon ghost" id="btnTlMoreOptions" title="Más opciones"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
           <button class="btn icon ghost" id="btnTlDuplicate" title="Duplicar lista" style="display:none;"></button>
+          <button class="btn" id="btnTlExportIreal" style="display:none;">iReal</button>
           <button class="btn icon ghost" id="btnTlRename" title="Renombrar" style="display:none;"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
           <button class="btn icon ghost" id="btnTlDelete" title="Eliminar lista" style="display:none;"><svg viewBox="0 0 24 24" stroke="var(--danger)"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg></button>
         </div>
@@ -6560,6 +6561,27 @@ function matchTitleToLibrary(title, artist){
   });
   return best;
 }
+document.getElementById('btnTlMerge').addEventListener('click', ()=>{
+  if(state.tracklists.length < 2){ toast('Necesitás al menos dos listas para unirlas'); return; }
+  const order = [];
+  const draw = ()=>{
+    const tot = new Set(); order.forEach(id=> state.tracklists.find(t=>t.id===id).songIds.forEach(x=>tot.add(x)));
+    openSheetHtml(`<h2>Unir tracklists</h2>
+      <div class="hint">Tocá las listas en el orden en que querés juntarlas. Se crea una lista nueva (las originales no se tocan) y las canciones repetidas quedan una sola vez.</div>
+      <div class="picker-list" style="max-height:40vh; overflow-y:auto; margin:8px 0;">${state.tracklists.map(t=>{ const k = order.indexOf(t.id); return `<div class="picker-row" data-mg="${t.id}" style="cursor:pointer;"><div style="width:26px; text-align:center; font-weight:700; color:var(--accent,#d6a55a);">${k >= 0 ? k + 1 : ''}</div><div class="info"><div class="t">${escapeHtml(t.name)}</div><div class="a">${t.songIds.length} canciones</div></div></div>`; }).join('')}</div>
+      <div class="field"><input type="text" id="mgName" placeholder="Nombre de la lista nueva" value="${escapeHtml(order.map(id=>state.tracklists.find(t=>t.id===id).name).join(' + '))}"></div>
+      <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="mgGo" style="flex:1;" ${order.length >= 2 ? '' : 'disabled'}>Unir (${tot.size} canciones)</button></div>`);
+    document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+    document.querySelectorAll('#sheetBody [data-mg]').forEach(r=> r.addEventListener('click', ()=>{ const id = r.dataset.mg, k = order.indexOf(id); if(k >= 0) order.splice(k, 1); else order.push(id); draw(); }));
+    document.getElementById('mgGo').addEventListener('click', ()=>{
+      const ids = []; order.forEach(id=> state.tracklists.find(t=>t.id===id).songIds.forEach(x=>{ if(!ids.includes(x) && state.songs.some(sg=>sg.id===x)) ids.push(x); }));
+      const tl = { id:uid(), name: document.getElementById('mgName').value.trim() || 'Lista unida', songIds: ids, updatedAt: todayISO() };
+      state.tracklists.push(tl); saveState(); closeSheet(); renderTracklistsList(); openTracklistDetail(tl.id);
+      toast('Lista unida: ' + ids.length + ' canciones');
+    });
+  };
+  draw();
+});
 document.getElementById('btnTlFromTitles').addEventListener('click', ()=>{
   openSheetHtml(`<h2>Tracklist desde una lista</h2>
     <div class="hint">Pegá los títulos, uno por línea (podés poner "Título — Artista"). Armo la lista con las que ya tenés cargadas y te aviso cuáles faltan.</div>
@@ -6666,6 +6688,7 @@ document.getElementById('btnTlMoreOptions').addEventListener('click', ()=>{
     { id:'btnTlRename', label:'Renombrar', icon:'<svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>' },
     { id:'btnTlDuplicate', label:'Duplicar lista', a:'Crea una copia para armar otra versión del repertorio', icon:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>' },
     { id:'btnTlExportPdfs', label:'Descargar PDFs de la lista', a:'Un PDF por canción, en el orden de la lista', icon:'<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg>' },
+    { id:'btnTlExportIreal', label:'Exportar a iReal Pro', a:'Una playlist con las canciones que tienen tabla de acordes', icon:'<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 9l12-2"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>' },
     { id:'btnTlExport', label:'Exportar lista', a:'Exportar solo esta lista', icon:'<svg viewBox="0 0 24 24"><path d="M12 3v12M7 9l5-5 5 5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>' },
     { id:'btnTlDelete', label:'Eliminar lista', danger:true, icon:'<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>' }
   ];
@@ -6721,6 +6744,22 @@ document.getElementById('btnTlPlay').addEventListener('click', ()=>{
   openPresent(tl.songIds[0], tl.id);
 });
 
+document.getElementById('btnTlExportIreal').addEventListener('click', async ()=>{
+  const tl = state.tracklists.find(t=>t.id===ui.activeTracklistId); if(!tl) return;
+  const all = tl.songIds.map(id=>state.songs.find(x=>x.id===id)).filter(Boolean);
+  const songs = all.filter(songHasChart), skipped = all.filter(x=>!songHasChart(x));
+  if(!songs.length){ toast('Ninguna canción de esta lista tiene tabla de acordes'); return; }
+  const url = tracklistToIrealUrl(tl.name, songs);
+  const go = async ()=>{
+    const html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtml(tl.name)}</title></head>\n<body style="font-family:-apple-system,sans-serif; text-align:center; padding:40px 20px;">\n  <p>Tocá el enlace para abrir la playlist en iReal Pro:</p>\n  <p><a href="${url}">${escapeHtml(tl.name)} (${songs.length} canciones)</a></p>\n</body></html>`;
+    const blob = new Blob([html], {type:'text/html'}), filename = (tl.name||'lista').replace(/[^\w\-]+/g,'-') + '-ireal.html';
+    try{ const file = new File([blob], filename, {type:'text/html'}); if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title: filename}); return; } }catch(err){ if(err.name === 'AbortError') return; }
+    const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u), 2000);
+    toast('Playlist para iReal Pro exportada');
+  };
+  const note = (skipped.length ? `Quedan afuera ${skipped.length} sin tabla: ${skipped.slice(0,4).map(x=>x.title).join(', ')}${skipped.length > 4 ? '…' : ''}. ` : '') + (url.length > 20000 ? 'El enlace es muy largo (' + url.length + ' caracteres) y iReal podría recibirlo incompleto: probá con listas más cortas.' : '');
+  if(note){ confirmSheet('Exportar a iReal Pro', note, go, 'Exportar'); } else go();
+});
 document.getElementById('btnTlExport').addEventListener('click', async ()=>{
   const tl = state.tracklists.find(t=>t.id===ui.activeTracklistId);
   if(!tl) return;
@@ -7570,6 +7609,13 @@ function songToIrealUrl(song){
   const progression = sections.map((s,i)=>irealSectionToString(s,i)).join('') + 'Z';
   const raw = [title, composer, style, key, 'n', progression].join('=');
   return 'irealbook://' + encodeURIComponent(raw);
+}
+function songToIrealRaw(song){
+  const u = songToIrealUrl(song);
+  return decodeURIComponent(u.slice('irealbook://'.length));
+}
+function tracklistToIrealUrl(name, songs){
+  return 'irealbook://' + encodeURIComponent(songs.map(songToIrealRaw).join('===') + '===' + (name || 'Lista').replace(/=/g, ''));
 }
 window.__irealUrl = songToIrealUrl;
 function songToIrealHtml(song){
@@ -9015,6 +9061,121 @@ function musicXmlToSongs(xmlText, fileName){
   }).filter(Boolean);
 }
 
+/* ---- Importar enlaces irealb:// / irealbook:// (playlist .html o texto pegado) ---- */
+function irealUnscramble(str){
+  const obf = p=>{ const r = p.split(''); for(let i=0;i<5;i++){ const t = r[49-i]; r[49-i] = r[i]; r[i] = t; } for(let i=10;i<24;i++){ const t = r[49-i]; r[49-i] = r[i]; r[i] = t; } return r.join(''); };
+  let out = '', rest = str;
+  while(rest.length > 50){ const p = rest.slice(0,50); rest = rest.slice(50); out += rest.length < 2 ? p : obf(p); }
+  return out + rest;
+}
+function irealQuality(q){
+  q = (q || '').replace(/\(([A-G][^)]*)\)/g, '');            // acorde alternativo entre paréntesis: se descarta
+  if(q === '-^7' || q === '-^') return 'm(maj7)';
+  q = q.replace(/^\^(\d*)$/, (m,d)=> 'maj' + (d || '7')).replace(/^\^/, 'maj');
+  q = q.replace(/^-/, 'm').replace(/^h(\d*)$/, (m,d)=> 'm' + (d || '7') + 'b5').replace(/^o7$/, 'dim7').replace(/^o$/, 'dim').replace(/^\+/, 'aug');
+  q = q.replace(/sus$/, 'sus4').replace(/^alt$/, '7alt');
+  return q;
+}
+function irealMusicToChart(music, notesOut){
+  const TS = { '44':'4/4','34':'3/4','24':'2/4','54':'5/4','64':'6/4','74':'7/4','22':'2/2','32':'3/2','58':'5/8','68':'6/8','78':'7/8','98':'9/8','12':'12/8' };
+  const CH_RE = /^(W|[A-G][b#]?)((?:sus|add|alt|[0-9#b+\-^ohj]|\([^)]*\))*)(?:\/([A-G][b#]?))?/;
+  const secs = []; let sec = null, ts = '4/4', n = 0;
+  let cur = { ch:[], rep:false, nc:false, touched:false, jump:'' }, openPending = false, ending = '', lastBase = '';
+  const newSec = lab=>{ sec = { label: lab, ts, ms:[], pairs:[], openAt:undefined, hasEnd:false }; secs.push(sec); };
+  const flush = blankOk=>{
+    const has = cur.ch.length || cur.rep || cur.nc || (blankOk && cur.touched);
+    if(has){
+      if(!sec) newSec('A');
+      let t = '';
+      if(cur.rep) t = '%';
+      else if(cur.nc && !cur.ch.length) t = 'N.C.';
+      else if(cur.ch.length === 3) t = cur.ch.join(' ') + ' .';
+      else t = cur.ch.join(' ');
+      if(ts !== sec.ts) t = (t ? t + ' ' : '') + '<' + ts + '>';
+      if(ending){ t += '(' + ending + ')'; sec.hasEnd = true; }
+      if(cur.jump) t += '{' + cur.jump + '}';
+      if(openPending){ sec.openAt = sec.ms.length; openPending = false; }
+      sec.ms.push(t.trim()); n++;
+      cur = { ch:[], rep:false, nc:false, touched:false, jump:'' };
+      return true;
+    }
+    if(cur.jump && sec && sec.ms.length && !/\{/.test(sec.ms[sec.ms.length-1])){ sec.ms[sec.ms.length-1] += '{' + cur.jump + '}'; cur.jump = ''; }
+    cur.touched = false; return false;
+  };
+  const sT = music; let i = 0;
+  while(i < sT.length){
+    const c = sT[i];
+    if(c === '<'){
+      const j = sT.indexOf('>', i); if(j < 0) break;
+      const txt = sT.slice(i+1, j).replace(/^\*\d+\s*/, '').replace(/XyQ|Kcl/g, ' ').replace(/\s+/g, ' ').trim(); i = j + 1;
+      if(!txt || /^\d*x?$/i.test(txt)) continue;
+      const hit = JUMP_TAGS.find(t=>t.toLowerCase() === txt.toLowerCase().replace(/\s+/g,' '));
+      if(hit){ cur.jump = hit; } else notesOut.push('c.' + (n + 1) + ': ' + txt);
+      continue;
+    }
+    if(sT.startsWith('XyQ', i)){ cur.touched = true; i += 3; continue; }
+    if(sT.startsWith('Kcl', i)){ cur.touched = true; i += 3; continue; }
+    if(sT.startsWith('LZ', i)){ flush(true); if(ending && false) ending = ''; i += 2; continue; }
+    if(c === '|'){ flush(true); i++; continue; }
+    if(c === '{'){ flush(false); openPending = true; ending = ''; i++; continue; }
+    if(c === '}'){ flush(false); if(sec){ sec.pairs.push([sec.openAt === undefined ? 0 : sec.openAt, sec.ms.length - 1]); sec.openAt = undefined; } ending = ending === '1' ? '' : ending; i++; continue; }
+    if(c === '['){ flush(false); i++; continue; }
+    if(c === ']' || c === 'Z'){ flush(false); i++; continue; }
+    if(c === 'T' && /\d\d/.test(sT.substr(i+1, 2))){ const k = sT.substr(i+1, 2); flush(false); ts = TS[k] || ts; i += 3; continue; }
+    if(c === '*' && /[A-Za-z]/.test(sT[i+1] || '')){
+      flush(false); const L = sT[i+1]; i += 2;
+      newSec(L === 'i' ? 'Intro' : L === 'V' ? 'Verso' : L === 'v' ? 'Verso' : L); ending = ''; continue;
+    }
+    if(c === 'N' && /\d/.test(sT[i+1] || '')){ flush(false); ending = sT[i+1]; i += 2; continue; }
+    if(c === 'Q'){ cur.jump = 'Coda'; i++; continue; }
+    if(c === 'S'){ cur.jump = 'Segno'; i++; continue; }
+    if(c === 'x'){ cur.rep = true; i++; continue; }
+    if(c === 'n'){ cur.nc = true; i++; continue; }
+    if(c === 'r'){ cur.rep = true; i++; continue; }
+    const m = sT.slice(i, i + 40).match(CH_RE);
+    if(m){
+      if(m[1] === 'W'){ cur.ch.push(m[3] && lastBase ? lastBase + '/' + m[3] : '.'); }
+      else { lastBase = m[1] + irealQuality(m[2]); cur.ch.push(lastBase + (m[3] ? '/' + m[3] : '')); }
+      i += m[0].length; continue;
+    }
+    i++;          // s, l, f, Y, U, p, ',', espacios…
+  }
+  flush(false);
+  const lines = [];
+  secs.forEach(sc=>{
+    const last = sc.ms.length - 1;
+    const main = sc.pairs.find(x=> x[0] === 0 && (x[1] === last || sc.hasEnd));
+    sc.pairs.filter(x=>x !== main).forEach(x=> notesOut.push('Sección ' + sc.label + ': repetición parcial del compás ' + (x[0]+1) + ' al ' + (x[1]+1) + ' sin marcar.'));
+    lines.push('[' + sc.label + (main ? ' ×2' : '') + (sc.ts && sc.ts !== '4/4' ? ' ' + sc.ts : '') + ']');
+    for(let k = 0; k < sc.ms.length; k += 4) lines.push(sc.ms.slice(k, k+4).join(' | '));
+  });
+  return lines.join('\n');
+}
+function irealLinkToSongs(text){
+  const out = [];
+  const links = (text.match(/irealb(?:ook)?:\/\/[^"'<>\s]+/g) || []).map(x=>x.replace(/&amp;/g, '&'));
+  links.forEach(link=>{
+    const plain = link.startsWith('irealbook://');
+    let data; try{ data = decodeURIComponent(link.replace(/^irealb(?:ook)?:\/\//, '')); }catch(e){ return; }
+    const songs = data.split('==='); songs.pop();                         // el último trozo es el nombre de la playlist
+    songs.forEach(sg=>{
+      const f = sg.split('=');
+      const mi = f.findIndex(x=>x.startsWith('1r34LbKcu7'));
+      let music = mi >= 0 ? irealUnscramble(f[mi].slice(10)) : (plain ? f[3] : (f[5] || ''));
+      if(!music) return;
+      const style = plain ? f[2] : f[3], keyRaw = (plain ? f[4] : f[4]) || '';
+      const bpmN = parseInt(mi >= 0 ? f[mi + 2] : f[7], 10) || 0;
+      const notes = [];
+      let sections = [];
+      try{ sections = parseChartText(irealMusicToChart(music, notes)).sections; }catch(e){ notes.push('No pude armar la tabla completa.'); }
+      let artist = (f[1] || '').trim(); const w = artist.split(/\s+/); if(w.length === 2 && !/[(),&]/.test(artist)) artist = w[1] + ' ' + w[0];
+      const key = keyRaw.replace(/-$/, 'm').replace(/^([A-G][b#]?)-/, '$1m');
+      out.push({ title: (f[0] || 'Canción').trim(), artist, key, bpm: bpmN || 100, sections, notes: [style ? 'Estilo ' + style + '.' : '', notes.length ? 'iReal: ' + notes.join(' · ') : ''].filter(Boolean).join(' '), src:'iReal Pro' });
+    });
+  });
+  return out;
+}
+
 async function pdfPlaylistToSongs(file){
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({data: buf}).promise;
@@ -9193,12 +9354,29 @@ function renderPdfPlaylistReview(){
   });
 }
 
-document.getElementById('btnImportIreal').addEventListener('click', ()=>document.getElementById('fileIrealXml').click());
+document.getElementById('btnImportIreal').addEventListener('click', ()=>{
+  openSheetHtml(`<h2>Importar de iReal Pro</h2>
+    <div class="hint">Elegí el archivo que compartiste desde iReal Pro (.html de una playlist, o .musicxml), o pegá el enlace que empieza con irealb://</div>
+    <button class="btn primary" id="irFile" style="width:100%; padding:14px; margin:10px 0;">📂 Elegir archivo</button>
+    <div class="field"><textarea id="irPaste" rows="4" placeholder="irealb://…"></textarea></div>
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn" id="irGo" style="flex:1;">Importar enlace pegado</button></div>`);
+  document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.getElementById('irFile').addEventListener('click', ()=>{ closeSheet(); document.getElementById('fileIrealXml').click(); });
+  document.getElementById('irGo').addEventListener('click', ()=>{
+    const r = irealLinkToSongs(document.getElementById('irPaste').value || '');
+    if(!r.length){ toast('No encontré un enlace irealb:// en lo que pegaste'); return; }
+    openPdfPlaylistReview(r);
+  });
+});
 document.getElementById('fileIrealXml').addEventListener('change', async e=>{
   const files = [...e.target.files]; e.target.value = ''; if(!files.length) return;
   const all = []; let bad = 0;
   for(const f of files){
-    try{ all.push(...musicXmlToSongs(await f.text(), f.name)); }catch(err){ console.error(err); bad++; }
+    try{
+      const tx = await f.text();
+      if(/<score-partwise/.test(tx)) all.push(...musicXmlToSongs(tx, f.name));
+      else { const r = irealLinkToSongs(tx); if(!r.length) throw new Error('sin enlace iReal'); all.push(...r); }
+    }catch(err){ console.error(err); bad++; }
   }
   if(!all.length){ toast('No pude leer ese archivo. Tiene que ser el MusicXML (.musicxml o .xml) exportado desde iReal Pro'); return; }
   if(bad) toast(bad + ' archivo(s) no se pudieron leer');
@@ -9633,7 +9811,7 @@ document.getElementById('btnImportUnified').addEventListener('click', ()=>{
     ['btnImportPdf','PDF de acordes','Un PDF con acordes sobre la letra (La Cuerda, Songsterr…)', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'],
     ['btnImportLink','Link de Songsterr o texto pegado','Pegás el link, o el texto que copiaste de la página', '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'],
     ['btnImportPdfPlaylist','PDF con varias canciones','Un cancionero o playlist (iReal Pro): crea una canción por página', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M8 12h8M8 16h8"/>'],
-    ['btnImportIreal','Archivo de iReal Pro (MusicXML)','Una canción exportada como MusicXML (.musicxml): trae secciones, repeticiones y finales', '<path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/>'],
+    ['btnImportIreal','iReal Pro (archivo o enlace)','Playlist .html, .musicxml o enlace irealb:// pegado: una canción por tema', '<path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/>'],
     ['btnImportPdfGrid','PDF de tabla por compás','Tabla de acordes numerada por compás (Chord ai)', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><rect x="7" y="11" width="4" height="4"/><rect x="13" y="11" width="4" height="4"/>']
   ];
   openSheetHtml(`
@@ -12646,7 +12824,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v115';
+const CIF_VER = 'v116';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
