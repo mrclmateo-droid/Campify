@@ -1131,7 +1131,7 @@ body.stage-mode .present-play{display:none !important;}
       <div id="tlListView">
         <div class="view-header">
           <div><h1>Tracklists</h1><div class="sub">Listas para ensayos y shows</div></div>
-          <button class="btn primary" id="btnNewTracklist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Nueva lista</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn" id="btnTlFromTitles">📋 Desde lista de títulos</button><button class="btn primary" id="btnNewTracklist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Nueva lista</button></div>
         </div>
         <div id="tlList" class="tl-list"></div>
       </div>
@@ -6537,6 +6537,55 @@ function renderTracklistsList(){
   wrap.querySelectorAll('.tl-card').forEach(c=>c.addEventListener('click', ()=>openTracklistDetail(c.dataset.id)));
 }
 
+/* Crear una tracklist pegando títulos (uno por línea, opcional "Título — Artista"): se emparejan con la biblioteca */
+const normTitle = t=> (t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/\(.*?\)|\[.*?\]/g,' ').replace(/\s[-–—]\s.*$/,' ').replace(/&/g,' and ').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+const normFull = t=> (t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+function matchTitleToLibrary(title, artist){
+  const nt = normTitle(title); if(!nt) return null;
+  const na = normFull(artist).split(' ').filter(w=>w.length > 2);
+  let best = null, bs = 0;
+  state.songs.forEach(sg=>{
+    const st = normTitle(sg.title); if(!st) return;
+    let sc = 0;
+    if(st === nt) sc = 100;
+    else if(Math.min(st.length, nt.length) >= 5 && (st.startsWith(nt) || nt.startsWith(st))) sc = 70;
+    else if(Math.min(st.length, nt.length) >= 8 && (st.includes(nt) || nt.includes(st))) sc = 55;
+    if(!sc) return;
+    if(na.length){ const sa = normFull(sg.artist); const hit = na.filter(w=>sa.includes(w)).length; sc += hit ? 10 + hit : (sa ? -5 : 0); }
+    if(sc > bs){ bs = sc; best = sg; }
+  });
+  return best;
+}
+document.getElementById('btnTlFromTitles').addEventListener('click', ()=>{
+  openSheetHtml(`<h2>Tracklist desde una lista</h2>
+    <div class="hint">Pegá los títulos, uno por línea (podés poner "Título — Artista"). Armo la lista con las que ya tenés cargadas y te aviso cuáles faltan.</div>
+    <div class="field"><textarea id="tlTitlesIn" rows="10" placeholder="Crazy Little Thing Called Love — Queen\nSuzanne — Mark Ronson"></textarea></div>
+    <div class="field"><input type="text" id="tlTitlesName" placeholder="Nombre de la lista" value=""></div>
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="tlTitlesGo" style="flex:1;">Buscar en mi biblioteca</button></div>`);
+  document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  document.getElementById('tlTitlesGo').addEventListener('click', ()=>{
+    const lines = document.getElementById('tlTitlesIn').value.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    const name = document.getElementById('tlTitlesName').value.trim() || 'Lista importada';
+    if(!lines.length){ toast('Pegá al menos un título'); return; }
+    const found = [], missing = [], seen = new Set();
+    lines.forEach(l=>{
+      const parts = l.split(/\s+[—–|]\s+|\s+-\s+(?=[A-ZÁÉÍÓÚ])|\t/); const ti = parts[0], ar = parts.slice(1).join(' ');
+      const m = matchTitleToLibrary(ti, ar);
+      if(m && !seen.has(m.id)){ seen.add(m.id); found.push({ line:l, song:m }); } else if(!m) missing.push(l);
+    });
+    openSheetHtml(`<h2>${found.length} de ${lines.length} están en tu biblioteca</h2>
+      <div class="picker-list" style="max-height:34vh; overflow-y:auto;">${found.map(f=>`<div class="picker-row"><div class="info"><div class="t">✓ ${escapeHtml(f.song.title)}</div><div class="a">${escapeHtml(f.song.artist || '')}</div></div></div>`).join('') || '<div class="hint">Ninguna coincide.</div>'}</div>
+      ${missing.length ? `<div class="hint" style="margin-top:10px;">No las encontré (${missing.length}):</div><div class="hint" style="max-height:18vh; overflow-y:auto; color:var(--text-dim);">${missing.map(m=>escapeHtml(m)).join('<br>')}</div>` : ''}
+      <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="tlTitlesMake" style="flex:1;" ${found.length ? '' : 'disabled'}>Crear "${escapeHtml(name)}"</button></div>`);
+    document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+    document.getElementById('tlTitlesMake').addEventListener('click', ()=>{
+      const tl = { id:uid(), name, songIds: found.map(f=>f.song.id), updatedAt: todayISO() };
+      state.tracklists.push(tl); saveState(); closeSheet(); renderTracklistsList(); openTracklistDetail(tl.id);
+      toast('Tracklist creada con ' + found.length + (missing.length ? ' · faltan ' + missing.length : ''));
+    });
+  });
+});
 document.getElementById('btnNewTracklist').addEventListener('click', ()=>{
   promptSheet('Nueva tracklist', 'Nombre de la lista, ej. "Show viernes"', '', name=>{
     const tl = {id:uid(), name, songIds:[], updatedAt: todayISO()};
@@ -12594,7 +12643,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v113';
+const CIF_VER = 'v114';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
