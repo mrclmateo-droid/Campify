@@ -7523,9 +7523,11 @@ function irealConvertChordToken(tok){
   if(tok === 'N.C.' || tok === 'NC') return 'n';
   if(tok === '%') return 'x';
   const m = tok.match(/^([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|[#b]|\d)*)(?:\/([A-G])([#b]?))?$/);
-  if(!m) return tok; // can't parse — pass through as a best-effort fallback
+  if(!m) return ''; // no es un acorde que iReal entienda: mejor una celda vacía que un archivo roto
   const [, root, acc, qual, bassRoot, bassAcc] = m;
-  const mappedQual = (qual in IREAL_QUALITY_MAP) ? IREAL_QUALITY_MAP[qual] : qual;
+  const mappedQual = (qual in IREAL_QUALITY_MAP) ? IREAL_QUALITY_MAP[qual]
+    : /^m(aj|M)7?$/.test(qual) || qual === 'mmaj7' ? '-^7' : /^7sus/.test(qual) ? '7sus' : /^sus/.test(qual) ? 'sus'
+    : /^maj/.test(qual) ? '^7' : /^m(?!aj)/.test(qual) ? '-' : /^\d+$/.test(qual) ? qual : '';
   let out = root + acc + mappedQual;
   if(bassRoot) out += '/' + bassRoot + (bassAcc||'');
   return out;
@@ -7559,11 +7561,13 @@ function irealConvertMeasureText(measure, quarterSlots, eighthSlots, prevLast){
     });
   }
   { const lastC = cells.filter(Boolean).pop(); if(lastC && lastC !== 'x') IREAL_LAST.v = lastC; }
-  let out = '', lastChord = false;
-  cells.forEach(cl=>{ if(cl){ out += (lastChord ? ',' : '') + cl; lastChord = true; } else { out += ' '; lastChord = false; } });
+  let out = '';
+  { let last = -1; cells.forEach((cl,i)=>{ if(cl) last = i; });
+    if(last < 0) out = 'XyQ';
+    else { let prevC = false; for(let i=0;i<=last;i++){ if(cells[i]){ out += (prevC ? ' ' : '') + cells[i]; prevC = true; } else { out += 'XyQ'; prevC = false; } } } }
   // marcas de salto: Segno (S), Coda (Q) y los textos que iReal Pro entiende
   const j = measure.jump || '';
-  const withText = t=>{ out = out.endsWith(' ') ? out.slice(0, -1) + '<' + t + '>' + ' ' : out + '<' + t + '>'; };   // el texto va sobre la última celda del compás
+  const withText = t=>{ out += '<' + t + '>'; };   // el texto va sobre la última celda del compás
   if(j === 'Segno') out = 'S' + out;
   else if(j === 'Coda') out = 'Q' + out;
   else if(j === 'Fine') withText('Fine');
@@ -7582,7 +7586,7 @@ function irealSectionToString(section, sectionIdx){
   const letters = ['A','B','C','D'];
   const label = section.label && letters.includes(section.label[0].toUpperCase()) ? section.label[0].toUpperCase() : letters[sectionIdx % 4];
   const rehearsal = '*' + label;
-  const timeSigTok = section.timeSig && IREAL_TIMESIG_MAP[section.timeSig] ? IREAL_TIMESIG_MAP[section.timeSig] : '';
+  const timeSigTok = section.timeSig && IREAL_TIMESIG_MAP[section.timeSig] ? IREAL_TIMESIG_MAP[section.timeSig] : (sectionIdx === 0 ? 'T44' : '');
   const doRepeat = (section.repeat || 0) > 1;
   const openBar = doRepeat ? '{' : '[';
   const closeBar = doRepeat ? '}' : ']';
@@ -7599,7 +7603,7 @@ function irealSectionToString(section, sectionIdx){
     return s;
   });
   const pad = (4 - ((section.measures||[]).length % 4)) % 4;   // que la sección siguiente arranque en renglón nuevo
-  return rehearsal + timeSigTok + openBar + repeatTag + parts.join('|') + closeBar + ' '.repeat(pad * 4);
+  return openBar + rehearsal + timeSigTok + repeatTag + parts.join('|') + closeBar;
 }
 function songToIrealUrl(song){
   const title = (song.title || 'Sin título').replace(/=/g, '');
@@ -7609,17 +7613,20 @@ function songToIrealUrl(song){
   const sections = (song.chordChart && song.chordChart.sections) || [];
   IREAL_LAST.v = '';
   const progression = sections.map((s,i)=>irealSectionToString(s,i)).join('') + 'Z';
-  const raw = [title, composer, style, key, 'n', progression].join('=');
-  return 'irealbook://' + encodeURIComponent(raw);
+  const raw = irealbRaw(title, composer, style, key, progression, song.bpm);
+  return 'irealb://' + encodeURIComponent(raw);
+}
+function irealbRaw(title, composer, style, key, music, bpm){
+  return [title, composer, '', style, key, '', '1r34LbKcu7' + irealUnscramble(music), '', parseInt(bpm, 10) || 0, 0].join('=');
 }
 function songToIrealRaw(song){
   const u = songToIrealUrl(song);
-  return decodeURIComponent(u.slice('irealbook://'.length));
+  return decodeURIComponent(u.slice('irealb://'.length));
 }
 function tracklistToIrealUrl(name, songs){
-  return 'irealbook://' + encodeURIComponent(songs.map(songToIrealRaw).join('===') + '===' + (name || 'Lista').replace(/=/g, ''));
+  return 'irealb://' + encodeURIComponent(songs.map(songToIrealRaw).join('===') + '===' + (name || 'Lista').replace(/=/g, ''));
 }
-window.__irealUrl = songToIrealUrl; window.__irealLink = t=>irealLinkToSongs(t);
+window.__irealUn = irealUnscramble; window.__tlIreal = tracklistToIrealUrl; window.__irealUrl = songToIrealUrl; window.__irealLink = t=>irealLinkToSongs(t);
 function songToIrealHtml(song){
   const url = songToIrealUrl(song);
   const title = escapeHtml(song.title || 'Sin título');
@@ -9163,9 +9170,9 @@ function irealLinkToSongs(text){
     songsF.forEach(sg=>{
       const f = sg.split('=');
       const mi = f.findIndex(x=>x.startsWith('1r34LbKcu7'));
-      let music = mi >= 0 ? irealUnscramble(f[mi].slice(10)) : (plain ? f[3] : (f[5] || ''));
+      let music = mi >= 0 ? irealUnscramble(f[mi].slice(10)) : (plain ? (f[5] || f[3] || '') : (f[5] || ''));
       if(!music) return;
-      const style = plain ? f[2] : f[3], keyRaw = (plain ? f[4] : f[4]) || '';
+      const style = plain ? f[2] : f[3], keyRaw = (plain ? f[3] : f[4]) || '';
       const bpmN = parseInt(mi >= 0 ? f[mi + 2] : f[7], 10) || 0;
       const notes = [];
       let sections = [];
@@ -12828,7 +12835,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v119';
+const CIF_VER = 'v120';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
