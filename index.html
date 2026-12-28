@@ -1151,6 +1151,7 @@ body.stage-mode .present-play{display:none !important;}
         <div class="row" style="margin-bottom:14px;">
           <button class="btn" id="btnTlAddSongs"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Agregar canciones</button>
           <button class="btn primary" id="btnTlPlay"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8V4z"/></svg> Reproducir</button>
+          <button class="btn" id="btnTlLyrics" title="Pegar las letras de las canciones que no tienen">📝 Cargar letras</button>
           <button class="btn" id="btnTlExportPdfs" title="Descargar las canciones de esta lista como PDF" style="display:none;">PDFs de la lista</button>
           <button class="btn" id="btnTlExport" title="Exportar solo esta lista" style="display:none;"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 9l5-5 5 5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg> Exportar lista</button>
         </div>
@@ -6561,6 +6562,60 @@ function matchTitleToLibrary(title, artist){
   });
   return best;
 }
+
+/* ---- Letras: buscar en internet y pegar (el app no baja letras solo) ---- */
+function cleanPastedLyrics(t){
+  let L = String(t || '').replace(/\r\n?/g, '\n').split('\n').map(l=>l.replace(/[ \t]+$/,''));
+  L = L.filter((l,i)=> !(/^\s*\d*\s*contributors?\b.*$/i.test(l) || /^\s*you might also like\s*$/i.test(l) || /^\s*\d*\s*embed\s*$/i.test(l) || /^\s*see .* live\s*$/i.test(l) || /^\s*get tickets\b/i.test(l)));
+  while(L.length && !L[0].trim()) L.shift();
+  if(L.length && /lyrics\s*$/i.test(L[0]) && L[0].length < 90) L.shift();
+  let out = L.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
+  return out;
+}
+function openLyricsPaster(songId, opts){
+  opts = opts || {};
+  const song = state.songs.find(x=>x.id === songId); if(!song){ return; }
+  const q = encodeURIComponent((song.title || '') + ' ' + (song.artist || '') + ' letra');
+  const prog = opts.index != null ? `<div class="hint" style="margin-bottom:6px;">Canción ${opts.index} de ${opts.total}</div>` : '';
+  openSheetHtml(`<h2>Letra: ${escapeHtml(song.title || 'Sin título')}</h2>${prog}
+    <div class="hint" style="margin:0 0 10px;">${escapeHtml(song.artist || '')}${songHasLyrics(song) ? ' · ya tiene letra (se reemplaza)' : ' · todavía sin letra'}</div>
+    <button class="btn" id="lyrSearch" style="width:100%; margin-bottom:10px;">🔎 Buscar la letra en internet</button>
+    <div class="field"><label>Pegá la letra acá</label><textarea id="lyrText" rows="9" spellcheck="false" placeholder="Copiala de la web y pegala acá" style="width:100%; font-size:15px;"></textarea></div>
+    <div class="sheet-actions" style="flex-wrap:wrap; gap:8px;">
+      <button class="btn primary" id="lyrSave" style="flex:1 1 100%;">${opts.next ? 'Guardar y seguir' : 'Guardar letra'}</button>
+      ${opts.next ? '<button class="btn" id="lyrSkip" style="flex:1;">Saltar</button>' : ''}
+      <button class="btn ghost" id="lyrClose" style="flex:1;">${opts.next ? 'Terminar' : 'Cancelar'}</button>
+    </div>`);
+  const g = id=>document.getElementById(id);
+  g('lyrSearch').addEventListener('click', ()=>{ window.open('https://www.google.com/search?q=' + q, '_blank'); });
+  g('lyrClose').addEventListener('click', ()=>{ closeSheet(); if(opts.onEnd) opts.onEnd(); });
+  if(opts.next) g('lyrSkip').addEventListener('click', ()=>{ closeSheet(); opts.next(); });
+  g('lyrSave').addEventListener('click', ()=>{
+    const clean = cleanPastedLyrics(g('lyrText').value);
+    if(!clean){ toast('Pegá la letra primero'); return; }
+    const editing = ui.editingSongId === songId && typeof edIsDirty === 'function';
+    const wasClean = editing ? !edIsDirty() : true;
+    song.lyrics = clean; song.updatedAt = todayISO(); saveState();
+    if(editing){ const f = document.getElementById('fLyrics'); if(f){ f.value = clean; try{ f.dispatchEvent(new Event('input')); }catch(e){} } if(wasClean && ui.edBase) ui.edBase.form = edSnap(); }
+    toast('Letra guardada');
+    closeSheet(); try{ renderLibrary(); }catch(e){}
+    if(opts.next) opts.next(); else if(opts.onEnd) opts.onEnd();
+  });
+}
+window.__lyrPaste = (id)=>openLyricsPaster(id);
+document.getElementById('btnTlLyrics').addEventListener('click', ()=>{
+  const tl = state.tracklists.find(t=>t.id === ui.activeTracklistId);
+  if(!tl || !tl.songIds.length){ toast('Agregá canciones primero'); return; }
+  const ids = tl.songIds.filter(id=>{ const s = state.songs.find(x=>x.id === id); return s && !songHasLyrics(s); });
+  if(!ids.length){ toast('Todas las canciones de la lista ya tienen letra'); return; }
+  let i = 0;
+  const step = ()=>{
+    if(i >= ids.length){ toast('Listo: se recorrieron todas'); try{ renderTracklistDetail(); }catch(e){} return; }
+    const id = ids[i++];
+    openLyricsPaster(id, { index:i, total:ids.length, next:step, onEnd:()=>{ try{ renderTracklistDetail(); }catch(e){} } });
+  };
+  step();
+});
 document.getElementById('btnTlMerge').addEventListener('click', ()=>{
   if(state.tracklists.length < 2){ toast('Necesitás al menos dos listas para unirlas'); return; }
   const order = [];
@@ -12833,7 +12888,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v121';
+const CIF_VER = 'v122';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -12962,7 +13017,7 @@ function cifPrint(sz){
   setTimeout(()=>window.print(), 150);
 }
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar toda la canción a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
+  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar toda la canción a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
@@ -12988,6 +13043,7 @@ $('btnCifMore').addEventListener('click', ()=>{
       return;
     }
     if(b.dataset.more === '@lyrics'){ cifOpenLyrics(); return; }
+    if(b.dataset.more === '@lyrpaste'){ if(ui.editingSongId) window.__lyrPaste(ui.editingSongId); return; }
     if(b.dataset.more === '@info'){ cifOpenInfo(); return; }
     if(b.dataset.more === '@pdf'){
       const sz = state.settings.cifPdf || 's2';
