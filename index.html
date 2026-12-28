@@ -7705,20 +7705,25 @@ function compactChartData(chart){
   return { sections: out };
 }
 window.__compactChart = compactChartData;
-function irealSectionToString(section, sectionIdx){
+function irealSectionToString(section, sectionIdx, extra){
   const letters = ['A','B','C','D'];
   const L0 = (section.label || '')[0] ? section.label[0].toUpperCase() : '';
   const label = (L0 === 'I' && !/interlud/i.test(section.name || '')) ? 'i' : L0 === 'V' ? 'v' : letters.includes(L0) ? L0 : letters[sectionIdx % 4];
   const rehearsal = '*' + label;
   const timeSigTok = section.timeSig && IREAL_TIMESIG_MAP[section.timeSig] ? IREAL_TIMESIG_MAP[section.timeSig] : (sectionIdx === 0 ? 'T44' : '');
-  const doRepeat = (section.repeat || 0) > 1;
+  const doRepeat = !((extra && extra.length) || false) && (section.repeat || 0) > 1;
   const openBar = doRepeat ? '{' : '[';
   const closeBar = doRepeat ? '}' : ']';
   const repeatTag = doRepeat && section.repeat !== 2 ? `<${section.repeat}x>` : '';
   const { quarterSlots, eighthSlots } = timeSigSlots(section.timeSig);
   let curTs = section.timeSig || '4/4';
   const compact = (typeof state !== 'undefined' && state.settings && state.settings.irealCompact === false) ? false : true;
-  const entries = compact ? irealCompactMeasures(section.measures || []) : (section.measures || []).map(m=>({ m }));
+  const pieceEntries = pc=>{
+    if((pc.repeat || 0) > 1){ const r = pc.repeat, ms2 = pc.measures || []; return ms2.map((m,t)=>({ m, open: t === 0, close: t === ms2.length-1, rep: r })); }
+    return compact ? irealCompactMeasures(pc.measures || []) : (pc.measures || []).map(m=>({ m }));
+  };
+  const hasExtra = extra && extra.length;
+  let entries = hasExtra ? [section].concat(extra).reduce((acc,pc)=> acc.concat(pieceEntries(pc)), []) : compact ? irealCompactMeasures(section.measures || []) : (section.measures || []).map(m=>({ m }));
   let str = '';
   entries.forEach((e,idx)=>{
     const m = e.m; let s = '';
@@ -7747,7 +7752,13 @@ function songToIrealUrl(song){
   const sections = (song.chordChart && song.chordChart.sections) || [];
   IREAL_LAST.v = '';
   const secs2 = (state.settings && state.settings.irealCompact === false) ? sections : irealCompactSections(sections);
-  const progression = secs2.map((s,i)=>irealSectionToString(s,i)).join('') + 'Z';
+  const groups = [];
+  secs2.forEach(sc=>{
+    const g = groups[groups.length-1], last = g && (g.extra.length ? g.extra[g.extra.length-1] : g.head);
+    if(g && !(sc.name || '').trim() && (sc.label || '') === (g.head.label || '') && (sc.timeSig || '') === (g.head.timeSig || '') && ((last.repeat || 0) > 1 || (sc.repeat || 0) > 1)) g.extra.push(sc);
+    else groups.push({ head:sc, extra:[] });
+  });
+  const progression = groups.map((g,i)=>irealSectionToString(g.head, i, g.extra)).join('') + 'Z';
   const raw = irealbRaw(title, composer, style, key, progression, song.bpm);
   return 'irealb://' + encodeURIComponent(raw);
 }
@@ -12970,7 +12981,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v125';
+const CIF_VER = 'v126';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
