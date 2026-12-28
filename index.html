@@ -1330,6 +1330,10 @@ body.stage-mode .present-play{display:none !important;}
           <div><div class="label">Mantener pantalla activa</div><div class="desc">Evita que se apague la pantalla al presentar, tocar o leer la hoja (si el navegador lo permite)</div></div>
           <label class="switch"><input type="checkbox" id="chkWakeLock" checked><span class="track"></span><span class="thumb"></span></label>
         </div>
+        <div class="settings-row">
+          <div><div class="label">Compactar repetidos al exportar a iReal</div><div class="desc">Compases iguales seguidos pasan a % y líneas o secciones repetidas a ×N</div></div>
+          <label class="switch"><input type="checkbox" id="chkIrealCompact" checked><span class="track"></span><span class="thumb"></span></label>
+        </div>
       </div>
 
       <h2 class="settings-section-title">Actualizaciones</h2>
@@ -6985,6 +6989,7 @@ function renderSettings(){
   document.getElementById('chkShowChords').checked = state.settings.showChords;
   document.getElementById('chkMetronome').checked = state.settings.metronome;
   document.getElementById('chkWakeLock').checked = state.settings.wakeLock;
+  document.getElementById('chkIrealCompact').checked = state.settings.irealCompact !== false;
   try{
     const bytes = new Blob([localStorage.getItem(STORAGE_KEY)||'']).size;
     document.getElementById('storageInfo').textContent = `Datos guardados localmente en este dispositivo · ${(bytes/1024).toFixed(1)} KB`;
@@ -7000,6 +7005,7 @@ document.getElementById('fontMinus').addEventListener('click', ()=>{ state.setti
 document.getElementById('fontPlus').addEventListener('click', ()=>{ state.settings.fontSize = clamp(state.settings.fontSize+2,8,44); applyFontSize(); saveState(); renderSettings(); });
 document.getElementById('chkShowChords').addEventListener('change', e=>{ state.settings.showChords = e.target.checked; applyShowChords(); saveState(); });
 document.getElementById('chkMetronome').addEventListener('change', e=>{ state.settings.metronome = e.target.checked; saveState(); setupMetronome(); });
+document.getElementById('chkIrealCompact').addEventListener('change', e=>{ state.settings.irealCompact = e.target.checked; saveState(); });
 document.getElementById('chkWakeLock').addEventListener('change', e=>{ state.settings.wakeLock = e.target.checked; saveState(); if(!e.target.checked) releaseWakeLock(); else if(!document.getElementById('present').classList.contains('hidden')) requestWakeLock(); });
 
 /* ---- app updates (user-controlled, never mid-song) ---- */
@@ -7635,9 +7641,43 @@ function irealConvertKey(key){
   const root = m[1][0].toUpperCase() + m[1].slice(1);
   return root + (m[2] ? '-' : '');
 }
+function irealMKey(m){ return (m.text || '').trim() + '|' + (m.ending || '') + '|' + (m.jump || '') + '|' + (m.ts || ''); }
+function irealPlainM(m){ return (m.text || '').trim() && !m.ending && !m.jump && !m.ts && !/^[.%\s]+$/.test((m.text || '').trim()); }
+// Compacta: bloques de 8/4/2 compases repetidos seguidos -> {...} xN; compás igual al anterior -> %
+function irealCompactMeasures(ms){
+  const out = []; let i = 0;
+  while(i < ms.length){
+    let done = false;
+    for(const sz of [8,4,2]){
+      if(i + 2*sz > ms.length) continue;
+      const blk = ms.slice(i, i+sz);
+      if(!blk.every(irealPlainM) || new Set(blk.map(irealMKey)).size < 2) continue;
+      let k = 1;
+      while(i + (k+1)*sz <= ms.length && blk.every((m,t)=> irealMKey(ms[i + k*sz + t]) === irealMKey(m))) k++;
+      if(k >= 2){ blk.forEach((m,t)=> out.push({ m, open: t === 0, close: t === sz-1, rep: k })); i += k*sz; done = true; break; }
+    }
+    if(done) continue;
+    const m = ms[i], prev = out.length ? out[out.length-1] : null;
+    if(prev && !prev.close && !prev.rep && irealPlainM(m) && prev.src && irealMKey(prev.src) === irealMKey(m)){ out.push({ m:{ text:'%' }, src:prev.src }); }
+    else out.push({ m, src:m });
+    i++;
+  }
+  return out;
+}
+function irealCompactSections(secs){
+  const out = [];
+  secs.forEach(sec=>{
+    const prev = out[out.length-1];
+    const key = x=> (x.measures || []).map(irealMKey).join('/') + '#' + (x.timeSig || '') ;
+    if(prev && (sec.repeat || 1) === 1 && (prev.repeat || 1) >= 1 && key(prev) === key(sec) && (sec.measures || []).length && (sec.measures || []).every(irealPlainM)) out[out.length-1] = Object.assign({}, prev, { repeat:(prev.repeat || 1) + 1 });
+    else out.push(sec);
+  });
+  return out;
+}
 function irealSectionToString(section, sectionIdx){
   const letters = ['A','B','C','D'];
-  const label = section.label && letters.includes(section.label[0].toUpperCase()) ? section.label[0].toUpperCase() : letters[sectionIdx % 4];
+  const L0 = (section.label || '')[0] ? section.label[0].toUpperCase() : '';
+  const label = (L0 === 'I' && !/interlud/i.test(section.name || '')) ? 'i' : L0 === 'V' ? 'v' : letters.includes(L0) ? L0 : letters[sectionIdx % 4];
   const rehearsal = '*' + label;
   const timeSigTok = section.timeSig && IREAL_TIMESIG_MAP[section.timeSig] ? IREAL_TIMESIG_MAP[section.timeSig] : (sectionIdx === 0 ? 'T44' : '');
   const doRepeat = (section.repeat || 0) > 1;
@@ -7646,17 +7686,27 @@ function irealSectionToString(section, sectionIdx){
   const repeatTag = doRepeat && section.repeat !== 2 ? `<${section.repeat}x>` : '';
   const { quarterSlots, eighthSlots } = timeSigSlots(section.timeSig);
   let curTs = section.timeSig || '4/4';
-  const parts = (section.measures||[]).map(m=>{
-    let s = '';
+  const compact = (typeof state !== 'undefined' && state.settings && state.settings.irealCompact === false) ? false : true;
+  const entries = compact ? irealCompactMeasures(section.measures || []) : (section.measures || []).map(m=>({ m }));
+  let str = '';
+  entries.forEach((e,idx)=>{
+    const m = e.m; let s = '';
     if(m.ending === '1') s += 'N1';
     if(m.ending === '2') s += 'N2';
     const eff = m.ts || section.timeSig || '4/4';
     const mts = (eff !== curTs && IREAL_TIMESIG_MAP[eff]) ? IREAL_TIMESIG_MAP[eff] : ''; if(mts) curTs = eff;
     s += mts + irealConvertMeasureText(m, quarterSlots, eighthSlots, IREAL_LAST.v);
-    return s;
+    if(e.open && idx > 0) str += '{';
+    else if(idx > 0 && !(entries[idx-1].close)) str += '|';
+    str += s;
+    if(e.close){ str += (e.rep > 2 ? '<' + e.rep + 'x>' : '') + '}'; }
   });
-  const pad = (4 - ((section.measures||[]).length % 4)) % 4;   // que la sección siguiente arranque en renglón nuevo
-  return openBar + rehearsal + timeSigTok + repeatTag + parts.join('|') + closeBar;
+  const lastE = entries[entries.length-1];
+  const firstOpen = entries[0] && entries[0].open;
+  // si el primer bloque abre repetición, el inicio de sección ya es '{'
+  let head = openBar + rehearsal + timeSigTok + repeatTag;
+  if(firstOpen) head = '{' + rehearsal + timeSigTok;
+  return head + str + (lastE && lastE.close ? '' : closeBar);
 }
 function songToIrealUrl(song){
   const title = (song.title || 'Sin título').replace(/=/g, '');
@@ -7665,7 +7715,8 @@ function songToIrealUrl(song){
   const key = irealConvertKey(song.key);
   const sections = (song.chordChart && song.chordChart.sections) || [];
   IREAL_LAST.v = '';
-  const progression = sections.map((s,i)=>irealSectionToString(s,i)).join('') + 'Z';
+  const secs2 = (state.settings && state.settings.irealCompact === false) ? sections : irealCompactSections(sections);
+  const progression = secs2.map((s,i)=>irealSectionToString(s,i)).join('') + 'Z';
   const raw = irealbRaw(title, composer, style, key, progression, song.bpm);
   return 'irealb://' + encodeURIComponent(raw);
 }
@@ -12888,7 +12939,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v122';
+const CIF_VER = 'v123';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
