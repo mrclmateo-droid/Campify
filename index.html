@@ -7642,21 +7642,21 @@ function irealConvertKey(key){
   return root + (m[2] ? '-' : '');
 }
 function irealMKey(m){ return (m.text || '').trim() + '|' + (m.ending || '') + '|' + (m.jump || '') + '|' + (m.ts || ''); }
-function irealPlainM(m){ return (m.text || '').trim() && !m.ending && !m.jump && !m.ts && !/^[.%\s]+$/.test((m.text || '').trim()); }
+function irealPlainM(m){ const t = (m.text || '').trim(); return t && !m.ending && !m.jump && !m.ts && (t === '%' || !/^[.%\s]+$/.test(t)); }
 // Compacta: bloques de 8 o 4 compases repetidos seguidos -> {...} xN; compás igual al anterior -> %
 function irealCompactMeasures(ms){
   const out = []; let i = 0;
   while(i < ms.length){
-    let done = false;
-    for(const sz of [8,4]){
+    let best = null;
+    for(const sz of [4,8]){
       if(i + 2*sz > ms.length) continue;
       const blk = ms.slice(i, i+sz);
-      if(!blk.every(irealPlainM) || new Set(blk.map(irealMKey)).size < 2) continue;
+      if(!blk.every(irealPlainM) || (blk[0].text || '').trim() === '%' || new Set(blk.map(irealMKey)).size < 2) continue;
       let k = 1;
       while(i + (k+1)*sz <= ms.length && blk.every((m,t)=> irealMKey(ms[i + k*sz + t]) === irealMKey(m))) k++;
-      if(k >= 2){ blk.forEach((m,t)=> out.push({ m, open: t === 0, close: t === sz-1, rep: k })); i += k*sz; done = true; break; }
+      if(k >= 2 && (!best || k*sz > best.k*best.sz)) best = { sz, k, blk };
     }
-    if(done) continue;
+    if(best){ best.blk.forEach((m,t)=> out.push({ m, open: t === 0, close: t === best.sz-1, rep: best.k })); i += best.k*best.sz; continue; }
     const m = ms[i], prev = out.length ? out[out.length-1] : null;
     if(prev && !prev.close && !prev.rep && irealPlainM(m) && prev.src && irealMKey(prev.src) === irealMKey(m)){ out.push({ m:{ text:'%' }, src:prev.src }); }
     else out.push({ m, src:m });
@@ -12970,7 +12970,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v124';
+const CIF_VER = 'v125';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
