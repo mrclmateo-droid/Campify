@@ -7561,13 +7561,11 @@ function irealConvertMeasureText(measure, quarterSlots, eighthSlots, prevLast){
     });
   }
   { const lastC = cells.filter(Boolean).pop(); if(lastC && lastC !== 'x') IREAL_LAST.v = lastC; }
-  let out = '';
-  { let last = -1; cells.forEach((cl,i)=>{ if(cl) last = i; });
-    if(last < 0) out = 'XyQ';
-    else { let prevC = false; for(let i=0;i<=last;i++){ if(cells[i]){ out += (prevC ? ' ' : '') + cells[i]; prevC = true; } else { out += 'XyQ'; prevC = false; } } } }
+  let out = '', lastChord = false;
+  cells.forEach(cl=>{ if(cl){ out += (lastChord ? ',' : '') + cl; lastChord = true; } else { out += ' '; lastChord = false; } });
   // marcas de salto: Segno (S), Coda (Q) y los textos que iReal Pro entiende
   const j = measure.jump || '';
-  const withText = t=>{ out += '<' + t + '>'; };   // el texto va sobre la última celda del compás
+  const withText = t=>{ out = out.endsWith(' ') ? out.slice(0, -1) + '<' + t + '>' + ' ' : out + '<' + t + '>'; };   // el texto va sobre la última celda del compás
   if(j === 'Segno') out = 'S' + out;
   else if(j === 'Coda') out = 'Q' + out;
   else if(j === 'Fine') withText('Fine');
@@ -7607,7 +7605,7 @@ function irealSectionToString(section, sectionIdx){
 }
 function songToIrealUrl(song){
   const title = (song.title || 'Sin título').replace(/=/g, '');
-  const composer = (song.artist || '').replace(/=/g, '');
+  let composer = (song.artist || '').replace(/=/g, ''); { const w = composer.trim().split(/\s+/); if(w.length === 2 && !/[(),&]/.test(composer)) composer = w[1] + ' ' + w[0]; }   // iReal guarda "Apellido Nombre"
   const style = 'Pop'; // we don't track a style field; a reasonable, harmless default
   const key = irealConvertKey(song.key);
   const sections = (song.chordChart && song.chordChart.sections) || [];
@@ -9177,7 +9175,7 @@ function irealLinkToSongs(text){
       const notes = [];
       let sections = [];
       try{ sections = parseChartText(irealMusicToChart(music, notes)).sections; }catch(e){ notes.push('No pude armar la tabla completa.'); }
-      let artist = (f[1] || '').trim(); const w = artist.split(/\s+/); if(w.length === 2 && !/[(),&]/.test(artist)) artist = w[1] + ' ' + w[0];
+      let artist = (f[1] || '').trim(); const w = artist.split(/\s+/); if(!plain && w.length === 2 && !/[(),&]/.test(artist)) artist = w[1] + ' ' + w[0];
       const key = keyRaw.replace(/-$/, 'm').replace(/^([A-G][b#]?)-/, '$1m');
       out.push({ title: (f[0] || 'Canción').trim(), artist, key, bpm: bpmN || 100, sections, notes: [style ? 'Estilo ' + style + '.' : '', notes.length ? 'iReal: ' + notes.join(' · ') : ''].filter(Boolean).join(' '), src:'iReal Pro' });
     });
@@ -12835,7 +12833,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v120';
+const CIF_VER = 'v121';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
