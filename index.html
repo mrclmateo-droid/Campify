@@ -7643,12 +7643,12 @@ function irealConvertKey(key){
 }
 function irealMKey(m){ return (m.text || '').trim() + '|' + (m.ending || '') + '|' + (m.jump || '') + '|' + (m.ts || ''); }
 function irealPlainM(m){ return (m.text || '').trim() && !m.ending && !m.jump && !m.ts && !/^[.%\s]+$/.test((m.text || '').trim()); }
-// Compacta: bloques de 8/4/2 compases repetidos seguidos -> {...} xN; compás igual al anterior -> %
+// Compacta: bloques de 8 o 4 compases repetidos seguidos -> {...} xN; compás igual al anterior -> %
 function irealCompactMeasures(ms){
   const out = []; let i = 0;
   while(i < ms.length){
     let done = false;
-    for(const sz of [8,4,2]){
+    for(const sz of [8,4]){
       if(i + 2*sz > ms.length) continue;
       const blk = ms.slice(i, i+sz);
       if(!blk.every(irealPlainM) || new Set(blk.map(irealMKey)).size < 2) continue;
@@ -7674,6 +7674,37 @@ function irealCompactSections(secs){
   });
   return out;
 }
+
+/* ---- Compactar repetidos en la tabla/hoja: % para compás igual, bloques y secciones ×N ---- */
+function compactChartData(chart){
+  const clone = o=>JSON.parse(JSON.stringify(o));
+  let secs = clone(chart.sections || []);
+  secs = irealCompactSections(secs);
+  const out = [];
+  secs.forEach(sec=>{
+    const ms = sec.measures || [];
+    if((sec.repeat || 0) > 1){ // la sección ya se repite: solo %
+      const ent = irealCompactMeasures(ms).filter(e=>!e.open);
+      if(ent.length === ms.length) sec.measures = ent.map(e=>e.m); out.push(sec); return;
+    }
+    const ent = irealCompactMeasures(ms);
+    let cur = [], first = true, i = 0;
+    const flush = rep=>{ if(!cur.length) return; out.push(Object.assign({}, sec, { name: first ? sec.name : '', repeat: rep || 0, measures: cur })); first = false; cur = []; };
+    while(i < ent.length){
+      const e = ent[i];
+      if(e.open){
+        flush(0);
+        const blk = []; let j = i;
+        while(j < ent.length){ blk.push(ent[j].m); if(ent[j].close) break; j++; }
+        cur = blk; flush(e.rep); i = j + 1; continue;
+      }
+      cur.push(e.m); i++;
+    }
+    flush(sec.repeat || 0);
+  });
+  return { sections: out };
+}
+window.__compactChart = compactChartData;
 function irealSectionToString(section, sectionIdx){
   const letters = ['A','B','C','D'];
   const L0 = (section.label || '')[0] ? section.label[0].toUpperCase() : '';
@@ -12939,7 +12970,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v123';
+const CIF_VER = 'v124';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13068,7 +13099,7 @@ function cifPrint(sz){
   setTimeout(()=>window.print(), 150);
 }
 $('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar toda la canción a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
+  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar toda la canción a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
   openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
   document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
@@ -13094,6 +13125,21 @@ $('btnCifMore').addEventListener('click', ()=>{
       return;
     }
     if(b.dataset.more === '@lyrics'){ cifOpenLyrics(); return; }
+    if(b.dataset.more === '@compact'){
+      execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
+      const txt0 = ($('fChartText').value || '').trim();
+      if(!txt0){ toast('Todavía no hay acordes para compactar'); return; }
+      let ch0, ch1; try{ ch0 = parseChartText(txt0); ch1 = compactChartData(ch0); }catch(e){ toast('No pude compactar esta tabla'); return; }
+      const cnt = c=>c.sections.reduce((a,q)=>a+(q.measures||[]).length, 0);
+      const t1 = chartToText(ch1);
+      if(t1 === chartToText(ch0)){ toast('No encontré repeticiones para compactar'); return; }
+      confirmSheet('Compactar repetidos', 'Pasa de ' + cnt(ch0) + ' a ' + cnt(ch1) + ' compases escritos: compases iguales seguidos con %, líneas y secciones repetidas con ×N. Si no te gusta, salí sin guardar y queda como estaba.', ()=>{
+        const f = $('fChartText'); f.value = t1; f.dispatchEvent(new Event('input'));
+        closeCif(); setTimeout(()=>window.__openCifrado(ui.editingSongId, false, true), 0);
+        toast('Repetidos compactados — Guardar para conservar');
+      }, 'Compactar');
+      return;
+    }
     if(b.dataset.more === '@lyrpaste'){ if(ui.editingSongId) window.__lyrPaste(ui.editingSongId); return; }
     if(b.dataset.more === '@info'){ cifOpenInfo(); return; }
     if(b.dataset.more === '@pdf'){
