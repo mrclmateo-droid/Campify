@@ -1704,6 +1704,9 @@ body.stage-mode .present-play{display:none !important;}
     <span style="flex:1"></span>
     <button class="btn small" id="btnCifPlay">▶</button>
     <button class="btn small" id="btnCifPlayer" title="Vista para tocar: sin edición, con controles grandes">🎼 Tocar</button>
+    <button class="btn small" id="btnCifMenuBar" title="Agregar o repetir compases y líneas">Compás ▾</button>
+    <button class="btn small" id="btnCifMenuSong" title="Datos, tono, orden">Canción ▾</button>
+    <button class="btn small" id="btnCifMenuExp" title="PDF, iReal, archivo">Exportar ▾</button>
     <button class="btn small" id="btnCifMore">⋯ Más</button>
   </div>
   <div class="chart-editor-bar" id="cifBar2">
@@ -6183,6 +6186,7 @@ function openMultiPdfSheet(songs, opts){
       <button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>
       <button class="btn primary" id="mpGo" style="flex:1;">Descargar</button>
     </div>`);
+  if(ui.appMode === 'cifrado'){ const mm = document.getElementById('mpMode'); if(mm) mm.value = 'chart'; }
   const renderList = ()=>{
     const q = query.trim().toLowerCase();
     const shown = list.filter(x => !q || ((x.title||'')+' '+(x.artist||'')).toLowerCase().includes(q));
@@ -6805,6 +6809,16 @@ document.getElementById('btnTlPlay').addEventListener('click', ()=>{
   openPresent(tl.songIds[0], tl.id);
 });
 
+
+window.__exportSongIreal = async (song)=>{
+  const url = songToIrealUrl(song);
+  const html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtml(song.title)}</title></head>\n<body style="font-family:-apple-system,sans-serif; text-align:center; padding:40px 20px;">\n  <p>Tocá el enlace para abrir la canción en iReal Pro:</p>\n  <p><a href="${url}">${escapeHtml(song.title)}</a></p>\n</body></html>`;
+  const blob = new Blob([html], {type:'text/html'}), filename = (song.title||'cancion').replace(/[^\w\-]+/g,'-') + '-ireal.html';
+  try{ const file = new File([blob], filename, {type:'text/html'}); if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title: filename}); return; } }catch(err){ if(err.name === 'AbortError') return; }
+  const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u), 2000);
+  toast('Canción para iReal Pro exportada');
+};
+window.__exportSongJson = async (song)=>{ await shareOrDownloadJson({ songs:[song], tracklists:[] }, (song.title||'cancion').replace(/[^\w\-]+/g,'-') + '-' + new Date().toISOString().slice(0,10) + '.json'); };
 document.getElementById('btnTlExportIreal').addEventListener('click', async ()=>{
   const tl = state.tracklists.find(t=>t.id===ui.activeTracklistId); if(!tl) return;
   const all = tl.songIds.map(id=>state.songs.find(x=>x.id===id)).filter(Boolean);
@@ -12981,7 +12995,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v126';
+const CIF_VER = 'v127';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13109,14 +13123,34 @@ function cifPrint(sz){
   window.addEventListener('afterprint', done);
   setTimeout(()=>window.print(), 150);
 }
-$('btnCifMore').addEventListener('click', ()=>{
-  const it = [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifCopy','⧉ Copiar la línea anterior'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@order','🔎 Ver en qué orden toca'],['@info','ℹ️ Datos de la canción: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar toda la canción a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@pdf','📄 Exportar esta hoja a PDF']];
-  openSheetHtml('<h2>Más opciones</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
+function cifMenu(title, it){
+  openSheetHtml('<h2>'+title+'</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0;">'+it.map(([id,l])=>`<button class="btn" data-more="${id}" style="text-align:left; padding:14px 16px; font-size:16px;">${l}</button>`).join('')+'</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>');
   $('sheetCancel').addEventListener('click', closeSheet);
-  document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{
-    closeSheet();
-    if(b.dataset.more === '@rehar'){ openRehar(null); return; }
-    if(b.dataset.more === '@transpose'){
+  document.querySelectorAll('#sheetBody [data-more]').forEach(b=> b.addEventListener('click', ()=>{ closeSheet(); cifMoreRun(b.dataset.more); }));
+}
+// Operaciones de compás desde el encabezado: pasan por la tabla y reabren la hoja
+function cifChartOp(fn){
+  execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
+  let ch; const txt = ($('fChartText').value || '').trim();
+  try{ ch = txt ? parseChartText(txt) : { sections:[{ label:'A', name:'', repeat:0, timeSig:'4/4', measures:[] }] }; }catch(e){ toast('No pude leer la tabla'); return; }
+  if(!ch.sections.length) ch.sections.push({ label:'A', name:'', repeat:0, timeSig:'4/4', measures:[] });
+  if(fn(ch) === false) return;
+  const f = $('fChartText'); f.value = chartToText(ch); f.dispatchEvent(new Event('input'));
+  closeCif(); setTimeout(()=>window.__openCifrado(ui.editingSongId, false, true), 0);
+}
+function cifSongObj(){
+  execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
+  const txt = ($('fChartText').value || '').trim(); if(!txt){ toast('Todavía no hay acordes para exportar'); return null; }
+  return { id: (SONG && SONG.id) || 'x', title: ($('fTitle').value || '').trim() || 'Sin título', artist: ($('fArtist').value || '').trim(), key: ($('fKey').value || '').trim(), bpm: parseInt($('fBpm').value, 10) || 0, capo: parseInt($('fCapo').value, 10) || 0, chordChart: parseChartText(txt) };
+}
+function cifMoreRun(mid){
+  if(mid === '@bar_add'){ cifChartOp(ch=>{ ch.sections[ch.sections.length-1].measures.push({ text:'' }); }); return; }
+  if(mid === '@bar_pct'){ cifChartOp(ch=>{ const ms = ch.sections[ch.sections.length-1].measures; if(!ms.length){ toast('Todavía no hay un compás para repetir'); return false; } ms.push({ text:'%' }); }); return; }
+  if(mid === '@bar_line'){ cifChartOp(ch=>{ const ms = ch.sections[ch.sections.length-1].measures; if(!ms.length){ toast('Todavía no hay una línea para repetir'); return false; } const k = (ms.length % 4) || 4; ms.slice(-k).forEach(m=>ms.push({ text:m.text, ending:m.ending, jump:m.jump, ts:m.ts })); }); return; }
+  if(mid === '@exp_ireal'){ const sg = cifSongObj(); if(sg) window.__exportSongIreal(sg); return; }
+  if(mid === '@exp_json'){ const sg = cifSongObj(); if(sg) window.__exportSongJson(Object.assign({}, SONG || {}, sg, { chordChart: sg.chordChart })); return; }
+    if(mid === '@rehar'){ openRehar(null); return; }
+    if(mid === '@transpose'){
       execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
       if(!(($('fChartText').value || '').trim())){ toast('Todavía no hay acordes para cambiar de tono'); return; }
       closeCif();
@@ -13127,7 +13161,7 @@ $('btnCifMore').addEventListener('click', ()=>{
       mo.observe(ov, { attributes:true, attributeFilter:['class'] });
       return;
     }
-    if(b.dataset.more === '@spell'){
+    if(mid === '@spell'){
       execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
       openSpellSheet(flat=>{
         CIF.rows.forEach(r=>{ if(r.typed) (r.typed.ch || []).forEach(t=>{ t.text = respellTok(t.text, flat); }); });
@@ -13135,8 +13169,8 @@ $('btnCifMore').addEventListener('click', ()=>{
       });
       return;
     }
-    if(b.dataset.more === '@lyrics'){ cifOpenLyrics(); return; }
-    if(b.dataset.more === '@compact'){
+    if(mid === '@lyrics'){ cifOpenLyrics(); return; }
+    if(mid === '@compact'){
       execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
       const txt0 = ($('fChartText').value || '').trim();
       if(!txt0){ toast('Todavía no hay acordes para compactar'); return; }
@@ -13151,9 +13185,9 @@ $('btnCifMore').addEventListener('click', ()=>{
       }, 'Compactar');
       return;
     }
-    if(b.dataset.more === '@lyrpaste'){ if(ui.editingSongId) window.__lyrPaste(ui.editingSongId); return; }
-    if(b.dataset.more === '@info'){ cifOpenInfo(); return; }
-    if(b.dataset.more === '@pdf'){
+    if(mid === '@lyrpaste'){ if(ui.editingSongId) window.__lyrPaste(ui.editingSongId); return; }
+    if(mid === '@info'){ cifOpenInfo(); return; }
+    if(mid === '@pdf'){
       const sz = state.settings.cifPdf || 's2';
       const opt = (v,l,d)=>`<button class="btn${sz === v ? ' primary' : ''}" data-sz="${v}" style="text-align:left; padding:14px 16px; width:100%; margin-bottom:8px;"><b>${l}</b><br><small style="opacity:.75">${d}</small></button>`;
       openSheetHtml('<h2>Exportar a PDF</h2><div style="margin:10px 0;">' + opt('s1','Normal','Acordes grandes, un renglón por línea') + opt('s2','Compacto','Letra más chica: entran más compases por hoja') + opt('s3','Muy compacto','Dos renglones lado a lado, la mayor cantidad por hoja') + '</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button></div>');
@@ -13173,7 +13207,7 @@ $('btnCifMore').addEventListener('click', ()=>{
       setTimeout(()=>window.print(), 150);
       return;
     }
-    if(b.dataset.more === '@order'){
+    if(mid === '@order'){
       window.__cifOnly = null; const ch = window.__cifChart(), tl = window.__buildTimeline(ch, 0);
       const segs = []; let cur = null, lastSi = -1;
       tl.measures.forEach(m=>{
@@ -13188,8 +13222,13 @@ $('btnCifMore').addEventListener('click', ()=>{
       $('sheetCancel').addEventListener('click', closeSheet);
       return;
     }
-    $(b.dataset.more).click();
-  }));
+  $(mid).click();
+}
+$('btnCifMenuBar').addEventListener('click', ()=> cifMenu('Compases', [['@bar_add','＋ Agregar un compás al final'],['@bar_pct','% Repetir el compás anterior'],['@bar_line','⧉ Repetir la línea anterior'],['btnCifCopy','⧉ Copiar la línea anterior en la línea vacía'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@order','🔎 Ver en qué orden toca']]));
+$('btnCifMenuSong').addEventListener('click', ()=> cifMenu('Canción', [['@info','ℹ️ Datos: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)']]));
+$('btnCifMenuExp').addEventListener('click', ()=> cifMenu('Exportar', [['@pdf','📄 PDF de esta hoja'],['@exp_ireal','🎹 A iReal Pro (esta canción)'],['@exp_json','📦 Archivo de la canción (JSON)']]));
+$('btnCifMore').addEventListener('click', ()=>{
+  cifMenu('Más opciones', [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@pdf','📄 Exportar esta hoja a PDF']]);
 });
 $('btnCifFinger').addEventListener('click', ()=>{ FINGER = !FINGER; $('btnCifFinger').classList.toggle('primary', FINGER); $('cifPage').classList.toggle('finger', FINGER); });
 $('btnCifTrain').addEventListener('click', openTrain);
