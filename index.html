@@ -897,7 +897,13 @@ body.stage-mode .present-play{display:none !important;}
 .free-row{display:block; width:100%; height:68px; border:0; border-bottom:1px solid color-mix(in srgb, var(--border) 55%, transparent); outline:none; background:transparent; color:var(--text);
   font-family:var(--font-mono); font-size:32px; padding:0 4px; caret-color:var(--accent); border-radius:0; touch-action:auto; -webkit-user-select:text; user-select:text;}
 .free-row:focus{background:color-mix(in srgb, var(--accent) 7%, transparent);}
-#chartFreeKeys{display:flex; gap:6px; padding:6px 12px; overflow-x:auto; border-top:1px solid var(--border); flex:none;}
+#chartFreeKeys{display:flex; gap:6px; padding:6px 12px;  border-top:1px solid var(--border); flex:none;}
+#chartFreeKeys{flex-direction:column; align-items:stretch; gap:6px; padding:6px 10px calc(6px + env(safe-area-inset-bottom)); overflow:visible;}
+.fk-tabs{display:flex; gap:6px; align-items:center;}
+.fk-pane{display:flex; flex-wrap:wrap; gap:6px;}
+.fk-pane.hidden{display:none;}
+.fk-pane .btn{min-width:54px; min-height:48px; font-size:18px; padding:6px 12px;}
+
 #chartFreeCheck{flex:1; min-height:0; overflow-y:auto; border-top:1px solid var(--border); background:var(--bg-elev); padding:10px 14px;}
 #chartFreePreview .free-pending{opacity:.45; outline:2px dashed var(--text-dim); outline-offset:-2px;}
 @keyframes freeFlash{from{background:color-mix(in srgb, var(--accent) 45%, transparent);}to{background:transparent;}}
@@ -1625,18 +1631,33 @@ body.stage-mode .present-play{display:none !important;}
       <textarea id="fChartFree" tabindex="-1" aria-hidden="true" style="display:none;"></textarea>
       <div id="fChartFreeRows"></div>
       <div id="chartFreeKeys">
-        <button type="button" class="btn small" data-ins=" | ">|</button>
-        <button type="button" class="btn small" data-ins="\n">↵</button>
-        <button type="button" class="btn small" data-ins=" . ">.</button>
-        <button type="button" class="btn small" data-ins="m">m</button>
-        <button type="button" class="btn small" data-ins="7">7</button>
-        <button type="button" class="btn small" data-ins="maj7">maj7</button>
-        <button type="button" class="btn small" data-ins="sus4">sus4</button>
-        <button type="button" class="btn small" data-ins="dim">dim</button>
-        <button type="button" class="btn small" data-ins="b">♭</button>
-        <button type="button" class="btn small" data-ins="#">♯</button>
-        <button type="button" class="btn small" data-ins="/">/</button>
-        <button type="button" class="btn small" id="btnFreeHelp">?</button>
+        <div class="fk-tabs">
+          <button type="button" class="btn small primary" data-fkt="n">Acorde</button>
+          <button type="button" class="btn small" data-fkt="q">Calidad</button>
+          <button type="button" class="btn small" data-fkt="e">Extensión</button>
+          <button type="button" class="btn small" data-fkt="s">Símbolos</button>
+          <span style="flex:1"></span>
+          <button type="button" class="btn small" id="btnFkNative" title="Cambiar al teclado normal del iPad">ABC ⌨️</button>
+          <button type="button" class="btn small" id="btnFreeHelp">?</button>
+        </div>
+        <div class="fk-pane" data-fkp="n">
+          <button type="button" class="btn" data-ins="C">C</button><button type="button" class="btn" data-ins="D">D</button><button type="button" class="btn" data-ins="E">E</button><button type="button" class="btn" data-ins="F">F</button><button type="button" class="btn" data-ins="G">G</button><button type="button" class="btn" data-ins="A">A</button><button type="button" class="btn" data-ins="B">B</button>
+          <button type="button" class="btn" data-ins="#">♯</button><button type="button" class="btn" data-ins="b">♭</button><button type="button" class="btn" data-ins="m">m</button><button type="button" class="btn" data-ins="7">7</button><button type="button" class="btn" data-ins="maj7">maj7</button><button type="button" class="btn" data-ins="/">/</button>
+          <button type="button" class="btn" data-ins=" ">espacio</button><button type="button" class="btn" data-ins=" | ">|</button><button type="button" class="btn" data-ins="\n">↵</button><button type="button" class="btn" data-fkdel="1">⌫</button>
+        </div>
+        <div class="fk-pane hidden" data-fkp="q">
+          <button type="button" class="btn" data-ins="m">m</button><button type="button" class="btn" data-ins="7">7</button><button type="button" class="btn" data-ins="maj7">maj7</button><button type="button" class="btn" data-ins="m7">m7</button><button type="button" class="btn" data-ins="m6">m6</button><button type="button" class="btn" data-ins="6">6</button><button type="button" class="btn" data-ins="9">9</button><button type="button" class="btn" data-ins="m9">m9</button><button type="button" class="btn" data-ins="11">11</button><button type="button" class="btn" data-ins="13">13</button>
+          <button type="button" class="btn" data-ins="sus2">sus2</button><button type="button" class="btn" data-ins="sus4">sus4</button><button type="button" class="btn" data-ins="dim">dim</button><button type="button" class="btn" data-ins="dim7">dim7</button><button type="button" class="btn" data-ins="aug">aug</button><button type="button" class="btn" data-ins="5">5</button><button type="button" class="btn" data-ins="m7b5">m7♭5</button><button type="button" class="btn" data-ins="maj9">maj9</button><button type="button" class="btn" data-ins="mMaj7">m(maj7)</button><button type="button" class="btn" data-fkdel="1">⌫</button>
+        </div>
+        <div class="fk-pane hidden" data-fkp="e">
+          <button type="button" class="btn" data-ins="add9">add9</button><button type="button" class="btn" data-ins="add11">add11</button><button type="button" class="btn" data-ins="b5">♭5</button><button type="button" class="btn" data-ins="#5">♯5</button><button type="button" class="btn" data-ins="b9">♭9</button><button type="button" class="btn" data-ins="#9">♯9</button><button type="button" class="btn" data-ins="#11">♯11</button><button type="button" class="btn" data-ins="b13">♭13</button>
+          <button type="button" class="btn" data-ins="(">(</button><button type="button" class="btn" data-ins=")">)</button><button type="button" class="btn" data-ins="/">/</button><button type="button" class="btn" data-ins="#">♯</button><button type="button" class="btn" data-ins="b">♭</button><button type="button" class="btn" data-fkdel="1">⌫</button>
+        </div>
+        <div class="fk-pane hidden" data-fkp="s">
+          <button type="button" class="btn" data-ins=" | ">|</button><button type="button" class="btn" data-ins=" % ">%</button><button type="button" class="btn" data-ins=" . ">.</button><button type="button" class="btn" data-ins="N.C.">N.C.</button><button type="button" class="btn" data-ins="_">_ vacío</button><button type="button" class="btn" data-ins="(1)">(1)</button><button type="button" class="btn" data-ins="(2)">(2)</button>
+          <button type="button" class="btn" data-ins="[A: ]">[ sección ]</button><button type="button" class="btn" data-ins=" ×2">×2</button><button type="button" class="btn" data-ins="{D.C. al Fine}">D.C.</button><button type="button" class="btn" data-ins="{D.S. al Coda}">D.S.</button><button type="button" class="btn" data-ins="{Coda}">Coda</button><button type="button" class="btn" data-ins="{Segno}">Segno</button><button type="button" class="btn" data-ins="{Fine}">Fine</button>
+          <button type="button" class="btn" data-ins=" ">espacio</button><button type="button" class="btn" data-ins="\n">↵</button><button type="button" class="btn" data-fkdel="1">⌫</button>
+        </div>
       </div>
     </div>
     <div id="chartFreeCheck">
@@ -1704,6 +1725,7 @@ body.stage-mode .present-play{display:none !important;}
     <span style="flex:1"></span>
     <button class="btn small" id="btnCifPlay">▶</button>
     <button class="btn small" id="btnCifPlayer" title="Vista para tocar: sin edición, con controles grandes">🎼 Tocar</button>
+    <button class="btn small" id="btnCifKb" title="Escribir con un teclado de acordes">⌨️ Teclado</button>
     <button class="btn small" id="btnCifMenuBar" title="Agregar o repetir compases y líneas">Compás ▾</button>
     <button class="btn small" id="btnCifMenuSong" title="Datos, tono, orden">Canción ▾</button>
     <button class="btn small" id="btnCifMenuExp" title="PDF, iReal, archivo">Exportar ▾</button>
@@ -3622,7 +3644,7 @@ function freeMakeRow(val){
   const r = document.createElement('input');
   r.type = 'text'; r.className = 'free-row'; r.value = val || '';
   r.setAttribute('autocapitalize','off'); r.setAttribute('autocorrect','off'); r.setAttribute('autocomplete','off');
-  r.setAttribute('spellcheck','false'); r.setAttribute('enterkeyhint','next'); r.setAttribute('inputmode','text');
+  r.setAttribute('spellcheck','false'); r.setAttribute('enterkeyhint','next'); r.setAttribute('inputmode', (typeof freeNative !== 'undefined' && freeNative) ? 'text' : 'none');
   return r;
 }
 function freeEnsureTail(){
@@ -3706,7 +3728,24 @@ function freeGoToLine(li){
   r.scrollIntoView({ block:'center', behavior:'smooth' });
 }
 document.getElementById('chartFreeKeys').addEventListener('mousedown', e=>{ e.preventDefault(); });
+let freeNative = false;
+function freeApplyInputMode(){ freeAllRows().forEach(r=> r.setAttribute('inputmode', freeNative ? 'text' : 'none')); const nb = document.getElementById('btnFkNative'); if(nb) nb.textContent = freeNative ? '🎹 Teclado de acordes' : 'ABC ⌨️'; }
+window.__freeKbReset = ()=>{ freeNative = false; freeApplyInputMode(); };
 document.getElementById('chartFreeKeys').addEventListener('click', e=>{
+  const tab = e.target.closest('[data-fkt]');
+  if(tab){ document.querySelectorAll('#chartFreeKeys [data-fkt]').forEach(t=>t.classList.toggle('primary', t === tab)); document.querySelectorAll('#chartFreeKeys .fk-pane').forEach(p=>p.classList.toggle('hidden', p.dataset.fkp !== tab.dataset.fkt)); return; }
+  if(e.target.closest('#btnFkNative')){
+    freeNative = !freeNative; freeApplyInputMode();
+    const row = (freeActive && freeActive.isConnected) ? freeActive : freeAllRows().slice(-1)[0]; if(row){ row.blur(); setTimeout(()=>row.focus(), 60); }
+    return;
+  }
+  if(e.target.closest('[data-fkdel]')){
+    const row = (freeActive && freeActive.isConnected) ? freeActive : freeAllRows().slice(-1)[0]; if(!row) return;
+    const st = row.selectionStart ?? row.value.length, en = row.selectionEnd ?? row.value.length;
+    if(st !== en){ row.value = row.value.slice(0, st) + row.value.slice(en); row.setSelectionRange(st, st); }
+    else if(st > 0){ row.value = row.value.slice(0, st-1) + row.value.slice(st); row.setSelectionRange(st-1, st-1); }
+    row.focus(); row.dispatchEvent(new Event('input', { bubbles:true })); return;
+  }
   if(e.target.id === 'btnFreeHelp'){
     openSheetHtml(`<h2>Escribir libre</h2><div style="font-size:14px; line-height:1.7; color:var(--text-dim);">
       <p>Cada renglón es un compás: escribí los acordes con el lápiz (Escribir a mano) o con el teclado. Al pasar al renglón de abajo, o con una raya <b>|</b>, el compás se cierra y aparece armado.</p>
@@ -3759,6 +3798,7 @@ function showChartFreeMode(){
   freeSetRows((ch.sections||[]).some(x=>(x.measures||[]).length) ? freeTextFromChart(ch) : '');
   freeBarCount = 0;
   freeRefresh(false);
+  if(window.__freeKbReset) window.__freeKbReset();
   const rows = freeAllRows(); const last = rows[rows.length-1];
   if(last){ last.focus(); }
 }
@@ -12587,6 +12627,7 @@ function openMeasureTools(ri, x0){
     ${btn('mtCopy','⧉ Copiar los acordes del compás anterior acá')}
     ${btn('mtRep','🔁 Repetir este compás… (×N)')}
     ${btn('mtMulti','📐 Varios compases: copiar, repetir, transponer, eliminar…')}
+    ${btn('mtSecCopy','📋 Copiar la sección de este compás')}${window.__secClip ? btn('mtSecPaste','📥 Pegar la sección copiada después de esta sección') : ''}
     ${btn('mtMerge','⇢ Unir con el siguiente (quedan los dos acordes en uno)')}
     ${btn('mtLine','☰ Repetir esta línea (la duplica abajo)')}
     ${btn('mtRh','🎼 Rearmonizar esta línea (crea una copia)')}
@@ -12617,6 +12658,15 @@ function openMeasureTools(ri, x0){
       bars.splice(k+1, 0, ...copies); putBars(ri, bars); finish('Compás repetido ×' + n);
     }));
   });
+  const secIdxHere = ()=>{
+    const chq = buildChart(CIF), mp = window.__cifMap || [];
+    const n = mp.findIndex(p=> p && p[0] === ri && x0 >= p[1] - 14 && x0 < p[2]);
+    if(n < 0) return -1; let acc = 0;
+    for(let i=0;i<chq.sections.length;i++){ acc += chq.sections[i].measures.length; if(n < acc) return i; }
+    return -1;
+  };
+  $('mtSecCopy').addEventListener('click', ()=>{ const i = secIdxHere(); closeSheet(); if(i < 0){ toast('No encontré la sección'); return; } cifSecCopy(i); });
+  if($('mtSecPaste')) $('mtSecPaste').addEventListener('click', ()=>{ const i = secIdxHere(); closeSheet(); if(i < 0){ toast('No encontré la sección'); return; } cifSecPaste(i); });
   $('mtMulti').addEventListener('click', ()=>{
     const maxN = bars.length - k; let N = Math.min(2, maxN);
     const clipN = (window.__mtClip || []).length;
@@ -12995,7 +13045,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v127';
+const CIF_VER = 'v128';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13143,7 +13193,30 @@ function cifSongObj(){
   const txt = ($('fChartText').value || '').trim(); if(!txt){ toast('Todavía no hay acordes para exportar'); return null; }
   return { id: (SONG && SONG.id) || 'x', title: ($('fTitle').value || '').trim() || 'Sin título', artist: ($('fArtist').value || '').trim(), key: ($('fKey').value || '').trim(), bpm: parseInt($('fBpm').value, 10) || 0, capo: parseInt($('fCapo').value, 10) || 0, chordChart: parseChartText(txt) };
 }
+function secLabel(sc,i){ return (i+1) + '. ' + (sc.label || '?') + (sc.name ? ' · ' + sc.name : '') + ' (' + (sc.measures||[]).length + ' comp.' + ((sc.repeat||0) > 1 ? ', ×' + sc.repeat : '') + ')'; }
+function cifPickSection(title, ch, extra, cb){
+  openSheetHtml('<h2>'+title+'</h2><div style="display:flex; flex-direction:column; gap:8px; margin:10px 0; max-height:55vh; overflow:auto;">' + (extra || []).map(([v,l])=>`<button class="btn primary" data-sp="${v}" style="text-align:left; padding:14px 16px;">${l}</button>`).join('') + ch.sections.map((sc,i)=>`<button class="btn" data-sp="${i}" style="text-align:left; padding:14px 16px;">${escapeHtml(secLabel(sc,i))}</button>`).join('') + '</div><div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button></div>');
+  $('sheetCancel').addEventListener('click', closeSheet);
+  document.querySelectorAll('#sheetBody [data-sp]').forEach(b=> b.addEventListener('click', ()=>{ closeSheet(); cb(b.dataset.sp); }));
+}
+function cifSecCopy(idx){ // idx: número de sección o null para elegir
+  execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
+  const txt = ($('fChartText').value || '').trim(); if(!txt){ toast('Todavía no hay secciones'); return; }
+  const ch = parseChartText(txt);
+  const doit = i=>{ window.__secClip = JSON.parse(JSON.stringify(ch.sections[i])); toast('Sección copiada: ' + (ch.sections[i].label || '') + (ch.sections[i].name ? ' ' + ch.sections[i].name : '')); };
+  if(idx != null) doit(idx); else cifPickSection('¿Qué sección copiás?', ch, [], v=>doit(+v));
+}
+function cifSecPaste(afterIdx){ // afterIdx: sección después de la cual pegar, o null para elegir
+  if(!window.__secClip){ toast('Primero copiá una sección'); return; }
+  execPend(); cifSave(); clearTimeout(AUTOT); try{ autoSync(); }catch(e){}
+  const txt = ($('fChartText').value || '').trim();
+  const ch = txt ? parseChartText(txt) : { sections:[] };
+  const doit = v=>{ cifChartOp(c=>{ const cp = JSON.parse(JSON.stringify(window.__secClip)); if(v === 'end' || v === 'begin' && false) c.sections.push(cp); else if(v === 'begin') c.sections.unshift(cp); else c.sections.splice(+v + 1, 0, cp); }); };
+  if(afterIdx != null) doit(afterIdx); else cifPickSection('Pegar «' + (window.__secClip.label || '') + (window.__secClip.name ? ' ' + window.__secClip.name : '') + '» ' , ch, [['begin','⬆ Al principio'],['end','⬇ Al final']], v=>{ if(v === 'begin' || v === 'end') doit(v); else doit(+v); });
+}
 function cifMoreRun(mid){
+  if(mid === '@sec_copy'){ cifSecCopy(null); return; }
+  if(mid === '@sec_paste'){ cifSecPaste(null); return; }
   if(mid === '@bar_add'){ cifChartOp(ch=>{ ch.sections[ch.sections.length-1].measures.push({ text:'' }); }); return; }
   if(mid === '@bar_pct'){ cifChartOp(ch=>{ const ms = ch.sections[ch.sections.length-1].measures; if(!ms.length){ toast('Todavía no hay un compás para repetir'); return false; } ms.push({ text:'%' }); }); return; }
   if(mid === '@bar_line'){ cifChartOp(ch=>{ const ms = ch.sections[ch.sections.length-1].measures; if(!ms.length){ toast('Todavía no hay una línea para repetir'); return false; } const k = (ms.length % 4) || 4; ms.slice(-k).forEach(m=>ms.push({ text:m.text, ending:m.ending, jump:m.jump, ts:m.ts })); }); return; }
@@ -13224,7 +13297,7 @@ function cifMoreRun(mid){
     }
   $(mid).click();
 }
-$('btnCifMenuBar').addEventListener('click', ()=> cifMenu('Compases', [['@bar_add','＋ Agregar un compás al final'],['@bar_pct','% Repetir el compás anterior'],['@bar_line','⧉ Repetir la línea anterior'],['btnCifCopy','⧉ Copiar la línea anterior en la línea vacía'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@order','🔎 Ver en qué orden toca']]));
+$('btnCifMenuBar').addEventListener('click', ()=> cifMenu('Compases', [['@bar_add','＋ Agregar un compás al final'],['@bar_pct','% Repetir el compás anterior'],['@bar_line','⧉ Repetir la línea anterior'],['btnCifCopy','⧉ Copiar la línea anterior en la línea vacía'],['@sec_copy','📋 Copiar una sección entera'],['@sec_paste','📥 Pegar la sección copiada…'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@order','🔎 Ver en qué orden toca']]));
 $('btnCifMenuSong').addEventListener('click', ()=> cifMenu('Canción', [['@info','ℹ️ Datos: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)']]));
 $('btnCifMenuExp').addEventListener('click', ()=> cifMenu('Exportar', [['@pdf','📄 PDF de esta hoja'],['@exp_ireal','🎹 A iReal Pro (esta canción)'],['@exp_json','📦 Archivo de la canción (JSON)']]));
 $('btnCifMore').addEventListener('click', ()=>{
@@ -13238,6 +13311,7 @@ function waitLabel(){ const w = (state.settings && state.settings.cifWait) || 35
 $('btnCifWait').addEventListener('click', ()=>{ state.settings = state.settings || {}; const o = [350, 500, 800, 1200], c = state.settings.cifWait || 350; state.settings.cifWait = o[(o.indexOf(c)+1) % o.length]; saveState(); waitLabel(); toast('Lee ' + (state.settings.cifWait/1000) + ' s después de que dejás de escribir'); });
 $('btnCifFont').addEventListener('click', ()=>{ state.settings = state.settings || {}; state.settings.cifFont = state.settings.cifFont === 'clasica' ? 'hand' : 'clasica'; saveState(); applyCifFont(); renderAll(); toast(state.settings.cifFont === 'clasica' ? 'Letra clásica' : 'Letra manuscrita'); });
 $('btnCifPlaySet').addEventListener('click', ()=>{ const b = document.querySelector('.play-set-btn'); if(b) b.click(); });
+$('btnCifKb').addEventListener('click', ()=>$('btnCifKeys').click());
 $('btnCifKeys').addEventListener('click', ()=>{ cifSave(); closeCif(); showChartFreeMode(); });
 $('btnCifPlay').addEventListener('click', ()=>{ window.__cifOnly = null; cifSave(); const b = document.getElementById('btnChartPlay'); b.click(); });
 /* ---- pasar a la tabla: la tinta reconocida se reemplaza por acordes grandes en la misma hoja ---- */
