@@ -9641,7 +9641,7 @@ document.getElementById('filePdfGridImport').addEventListener('change', async e=
       const song = await pdfMeasureGridToChordChart(file);
       const totalMeasures = song.sections.reduce((sum,s)=>sum+s.measures.length, 0);
       if(totalMeasures) results.push({ title: song.title, artist: '', key: song.key, bpm: song.bpm, sections: song.sections, notes: '' });
-      else failedFiles++;
+      else { const co = await pdfChordOnlyToSong(file).catch(()=>null); if(co) results.push(co); else failedFiles++; }
     }catch(err){
       console.error('Error al leer', file.name, ':', err);
       failedFiles++;
@@ -10087,6 +10087,45 @@ document.getElementById('fileEdPdfImport').addEventListener('change', async e=>{
   });
 });
 
+
+/* ---- PDF solo de acordes (sin letra): "Artista - Título", "Key: A minor", secciones en mayúsculas ---- */
+function chordOnlyTextToSong(lines, fileName){
+  const isChord = t=> /^[A-G][#b♯♭]?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:[#b♯♭+\-]?[0-9]+)*(?:\([^)]*\))?(?:\/[A-G][#b♯♭]?)?$/.test(t) || /^N\.?C\.?$/i.test(t);
+  const clean = lines.map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);
+  let title = '', artist = '', key = '';
+  const secs = []; let cur = null;
+  const SEC = [[/^(intro|introducci[oó]n)/i,'I','Intro'],[/^(verso|estrofa|verse)/i,'V','Verso'],[/^(pre[- ]?coro|pre[- ]?estribillo|pre[- ]?chorus)/i,'P','Pre-estribillo'],[/^(coro|estribillo|chorus)/i,'C','Estribillo'],[/^(puente|bridge)/i,'B','Puente'],[/^solo/i,'S','Solo'],[/^(interludio|interlude)/i,'N','Interludio'],[/^(final|outro|coda)/i,'O','Final']];
+  clean.forEach((l,i)=>{
+    const km = l.match(/^Key:\s*([A-G][#b]?)\s*(minor|menor|major|mayor|m)?/i);
+    if(km){ key = km[1] + (/^(minor|menor|m)$/i.test(km[2] || '') ? 'm' : ''); return; }
+    if(/^Chords generated|^Acordes generados|^www\.|^https?:/i.test(l)) return;
+    const toks = l.split(' ');
+    if(toks.every(isChord)){
+      if(!cur){ cur = { label:'A', name:'', repeat:0, timeSig:'', measures:[] }; secs.push(cur); }
+      toks.forEach(t=> cur.measures.push({ text: t })); return;
+    }
+    if(/^[A-ZÁÉÍÓÚÑ0-9 \-\.]+$/.test(l) && l.length < 40){
+      const sm = SEC.find(x=>x[0].test(l));
+      cur = { label: sm ? sm[1] : l[0], name: sm ? (sm[2] === 'Solo' ? l[0] + l.slice(1).toLowerCase() : sm[2]) : l[0] + l.slice(1).toLowerCase(), repeat:0, timeSig:'', measures:[] }; secs.push(cur); return;
+    }
+    if(!title && i < 3){ const m = l.match(/^(.+?)\s+[-–]\s+(.+)$/); if(m){ artist = m[1]; title = m[2]; } else title = l; }
+  });
+  const out = secs.filter(x=>x.measures.length);
+  if(!out.length) return null;
+  if(!title) title = (fileName || 'Sin título').replace(/\.pdf$/i,'').replace(/[_]+/g,' ');
+  return { title, artist, key, bpm:null, sections:out, notes:'Un acorde por compás (el PDF no trae duración): ajustalo en la hoja si hace falta', src:'pdf-acordes' };
+}
+window.__chordOnly = chordOnlyTextToSong;
+async function pdfChordOnlyToSong(file){
+  const buf = await file.arrayBuffer(); const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  const lines = [];
+  for(let n=1; n<=pdf.numPages; n++){
+    const content = await (await pdf.getPage(n)).getTextContent(); const rows = [];
+    content.items.forEach(it=>{ if(!it.str || !it.str.trim()) return; const y = Math.round(it.transform[5] / 3); let r = rows.find(q=>q.y === y); if(!r){ r = { y, it:[] }; rows.push(r); } r.it.push({ x: it.transform[4], s: it.str.trim() }); });
+    rows.sort((a,b)=>b.y - a.y).forEach(r=> lines.push(r.it.sort((a,b)=>a.x - b.x).map(q=>q.s).join(' ')));
+  }
+  return chordOnlyTextToSong(lines, file.name);
+}
 document.getElementById('btnImportPdf').addEventListener('click', ()=>{
   if(typeof pdfjsLib === 'undefined'){
     toast('No se pudo cargar el lector de PDF — revisa tu conexión a internet e intenta de nuevo');
@@ -10103,6 +10142,8 @@ document.getElementById('filePdfImport').addEventListener('change', async e=>{
     try{
       const parsed = await pdfFileToChordChart(files[0]);
       if(!parsed.lyrics){
+        const co = await pdfChordOnlyToSong(files[0]).catch(()=>null);
+        if(co){ openPdfPlaylistReview([co]); return; }
         toast('No se pudo reconocer el formato de este PDF. Puedes pegar la letra a mano en el Editor.');
         return;
       }
@@ -13045,7 +13086,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v128';
+const CIF_VER = 'v129';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
