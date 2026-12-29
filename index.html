@@ -959,6 +959,11 @@ body.stage-mode .present-play{display:none !important;}
 #btnCifOk{position:fixed; right:16px; bottom:calc(74px + env(safe-area-inset-bottom)); z-index:60; background:#2f8f4e; color:#fff; border:0; border-radius:34px; padding:12px 24px; font:800 24px/1 system-ui; box-shadow:0 4px 14px rgba(0,0,0,.35); display:flex; flex-direction:column; align-items:center; gap:2px;}
 #btnCifOk small{font:600 11px/1 system-ui; opacity:.9;}
 #btnCifOk:active{transform:scale(.96);}
+#liveBar{display:none; position:fixed; left:0; right:0; bottom:0; z-index:72; gap:8px; align-items:center; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:var(--surface,#16181d); border-top:1px solid var(--border);}
+#liveBar .btn{font-size:20px; padding:14px 16px; min-height:56px;}
+#lvInfo{flex:1; min-width:0; text-align:center;} #lvTitle{font-weight:700; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;} #lvSub{font-size:13px; opacity:.7;}
+#cifScreen.cif-live #liveBar{display:flex;} #cifScreen.cif-live #cifPlayerBar, #cifScreen.cif-live #cifBar1, #cifScreen.cif-live #cifBar2, #cifScreen.cif-live #cifFoot, #cifScreen.cif-live #cifHelp{display:none !important;}
+#cifScreen.cif-live #cifPageWrap{overflow:hidden; touch-action:none;} #cifScreen.cif-live .cif-row{aspect-ratio:1000/118; break-inside:avoid;} #cifScreen.cif-live .cif-row::after{display:none;} #cifScreen.cif-live .cif-sec{break-inside:avoid; break-after:avoid; padding:4px 10px; font-size:14px;} #cifScreen.cif-live #cifPage{padding-bottom:0; max-width:none; padding:4px 10px;} #cifScreen.cif-live #cifHead{max-width:none; padding:6px 14px 0;}
 #cifPlayerBar{display:none; position:fixed; left:0; right:0; bottom:0; z-index:70; gap:10px; align-items:center; justify-content:center; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:var(--bg-elev); border-top:1px solid var(--border);}
 #cifPlayerBar{flex-wrap:wrap;} #cifPlayerBar .btn{font-size:20px; padding:12px 20px;} #cifPlayerBar .cp-rspd{display:none;} #cifPlayerBar.reading .cp-rspd{display:flex;} #cifPlayerBar.reading .cp-tempo:not(.cp-rspd), #cifPlayerBar.reading #cpLoop{display:none;} #cifPlayerBar #cpRead.primary{background:var(--accent); color:var(--accent-ink);}
 #cifPlayerBar .cp-tempo{display:flex; align-items:center; gap:8px; font-size:20px; font-weight:700;} #cifPlayerBar .cp-tempo span{min-width:48px; text-align:center;}
@@ -1157,6 +1162,7 @@ body.stage-mode .present-play{display:none !important;}
         <div class="row" style="margin-bottom:14px;">
           <button class="btn" id="btnTlAddSongs"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Agregar canciones</button>
           <button class="btn primary" id="btnTlPlay"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8V4z"/></svg> Reproducir</button>
+          <button class="btn primary" id="btnTlLive" title="Modo vivo: hojas de la lista para tocar en el escenario">🎤 VIVO</button>
           <button class="btn" id="btnTlLyrics" title="Pegar las letras de las canciones que no tienen">📝 Cargar letras</button>
           <button class="btn" id="btnTlExportPdfs" title="Descargar las canciones de esta lista como PDF" style="display:none;">PDFs de la lista</button>
           <button class="btn" id="btnTlExport" title="Exportar solo esta lista" style="display:none;"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 9l5-5 5 5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg> Exportar lista</button>
@@ -1754,6 +1760,14 @@ body.stage-mode .present-play{display:none !important;}
   <div id="cifTrainHint" class="hint hidden">Ya lee letra genérica. Para que lea mejor la tuya, tocá acá: primero cada símbolo y después acordes completos (opcional). También aprende cada vez que corregís un acorde.</div>
   <div id="cifPageWrap"><div id="cifHead"><div id="cifSong"></div><div id="cifMeta"></div></div><div id="cifPage"></div><div id="cifAddRow"><button class="btn" id="btnCifLine">＋ Línea</button><button class="btn" id="btnCifSec">＋ Sección</button></div><div id="cifFoot">Cifrado · <span id="cifInfo"></span> <span id="cifVer"></span></div></div>
   <button id="btnCifOk" title="Pasar la tinta reconocida a la tabla">✓ OK<small>a la tabla</small></button>
+  <div id="liveBar">
+    <button class="btn" id="lvExit" title="Salir del modo vivo">✕</button>
+    <button class="btn" id="lvPrev">◀ Anterior</button>
+    <div id="lvInfo"><div id="lvTitle"></div><div id="lvSub"></div></div>
+    <button class="btn" id="lvPgUp" title="Página anterior">▲</button>
+    <button class="btn" id="lvPgDn" title="Página siguiente">▼</button>
+    <button class="btn primary" id="lvNext">Siguiente ▶</button>
+  </div>
   <div id="cifPlayerBar">
     <button class="btn" id="cpExit">✕ Salir</button>
     <button class="btn" id="cpFit" title="Ver toda la canción en una sola pantalla">🔍 Ver todo</button>
@@ -6651,6 +6665,12 @@ function openLyricsPaster(songId, opts){
   });
 }
 window.__lyrPaste = (id)=>openLyricsPaster(id);
+document.getElementById('btnTlLive').addEventListener('click', ()=>{
+  const tl = state.tracklists.find(t=>t.id === ui.activeTracklistId);
+  if(!tl || !tl.songIds.length){ toast('Agregá canciones primero'); return; }
+  if(!window.__liveStart){ toast('Abrí primero el modo Cifrado'); return; }
+  window.__liveStart(tl.id, tl.songIds.slice());
+});
 document.getElementById('btnTlLyrics').addEventListener('click', ()=>{
   const tl = state.tracklists.find(t=>t.id === ui.activeTracklistId);
   if(!tl || !tl.songIds.length){ toast('Agregá canciones primero'); return; }
@@ -13086,7 +13106,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v129';
+const CIF_VER = 'v131';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13460,6 +13480,71 @@ function fitMode(on){
 $('cpFit').addEventListener('click', ()=>fitMode(!FIT));
 window.addEventListener('resize', ()=>{ if(FIT) setTimeout(fitLayout, 120); });
 window.addEventListener('orientationchange', ()=>{ if(FIT) setTimeout(fitLayout, 300); });
+/* ---- VIVO: las hojas de una lista, para tocar en escenario ---- */
+const LIVE = { on:false, ids:[], i:0, pages:1, p:0, cols:1, step:0 };
+function liveHasChart(id){ const sg = state.songs.find(x=>x.id === id); return !!(sg && ((sg.chordChart && sg.chordChart.sections && sg.chordChart.sections.some(q=>(q.measures||[]).length)) || (sg.cif && sg.cif.rows && sg.cif.rows.some(r=>r.k==='row' && ((r.typed && r.typed.ch && r.typed.ch.length) || (r.s && r.s.length)))))); }
+function liveLayout(){
+  if(!LIVE.on) return;
+  const w = $('cifPageWrap'), pg = $('cifPage'), gap = 16;
+  const P = w.clientWidth - 20, H = Math.max(200, w.clientHeight - $('cifHead').offsetHeight - $('liveBar').offsetHeight - 10);
+  pg.style.zoom = 1; w.scrollLeft = 0; w.scrollTop = 0;
+  Object.assign(pg.style, { padding:'0', width:P + 'px', height:H + 'px', marginLeft:'10px', columnFill:'auto', columnGap:gap + 'px', overflow:'visible' });
+  const count = n=>{ pg.style.columnCount = n; const cw = (P - (n-1)*gap) / n; return Math.max(1, Math.round((pg.scrollWidth + gap) / (cw + gap))); };
+  let n = 1, tot = count(1);
+  while(tot > n && n < 3){ n++; tot = count(n); }
+  if(tot > n){ n = (w.clientWidth >= 900) ? 2 : 1; tot = count(n); }
+  LIVE.cols = n; LIVE.pages = Math.max(1, Math.ceil(tot / n)); LIVE.p = Math.min(LIVE.p, LIVE.pages - 1); LIVE.step = P + gap;
+  liveShowPage(false);
+}
+function liveShowPage(anim){
+  const w = $('cifPageWrap'); w.scrollTo({ left: LIVE.p * (LIVE.step || 0), top:0, behavior: anim ? 'smooth' : 'auto' });
+  const sg = state.songs.find(x=>x.id === LIVE.ids[LIVE.i]) || {};
+  $('lvTitle').textContent = (sg.title || '') ;
+  $('lvSub').textContent = (LIVE.i + 1) + ' / ' + LIVE.ids.length + (sg.key ? ' · ' + sg.key : '') + (sg.capo ? ' · capo ' + sg.capo : '') + (LIVE.pages > 1 ? ' · hoja ' + (LIVE.p + 1) + '/' + LIVE.pages : '');
+  $('lvPgUp').style.visibility = $('lvPgDn').style.visibility = LIVE.pages > 1 ? 'visible' : 'hidden';
+  $('lvPrev').disabled = LIVE.i <= 0; $('lvNext').disabled = LIVE.i >= LIVE.ids.length - 1;
+}
+function liveOpen(i, lastPage){
+  if(i < 0 || i >= LIVE.ids.length) return;
+  LIVE.i = i; LIVE.p = 0;
+  if($('cifScreen').classList.contains('hidden') === false) { LIVE.on = false; try{ closeCif(); }catch(e){} LIVE.on = true; }
+  window.__openCifrado(LIVE.ids[i], true);
+  const scr = $('cifScreen'); scr.classList.add('cif-live');
+  setTimeout(()=>{ liveLayout(); if(lastPage){ LIVE.p = LIVE.pages - 1; liveShowPage(false); } }, 60); setTimeout(liveLayout, 350);
+}
+function liveSong(d){ const j = LIVE.i + d; if(j < 0 || j >= LIVE.ids.length){ toast(d > 0 ? 'Última canción de la lista' : 'Primera canción de la lista'); return; } liveOpen(j, d < 0); }
+function livePage(d){
+  const p = LIVE.p + d;
+  if(p < 0){ if(LIVE.i > 0) liveSong(-1); return; }
+  if(p >= LIVE.pages){ if(LIVE.i < LIVE.ids.length - 1) liveSong(1); else toast('Última canción de la lista'); return; }
+  LIVE.p = p; liveShowPage(true);
+}
+window.__liveStart = (tlId, ids)=>{
+  const ok = ids.filter(liveHasChart);
+  if(!ok.length){ toast('Ninguna canción de la lista tiene hoja de acordes'); return; }
+  if(ok.length < ids.length) toast((ids.length - ok.length) + ' canción(es) sin hoja: se saltean');
+  LIVE.on = true; LIVE.ids = ok; window.__cifTl = tlId; liveOpen(0, false);
+};
+function liveExit(){
+  LIVE.on = false; $('cifScreen').classList.remove('cif-live'); ['zoom','padding','width','height','marginLeft','columnCount','columnFill','columnGap','overflow'].forEach(k=>$('cifPage').style[k] = ''); $('cifPageWrap').scrollLeft = 0; $('cifPageWrap').scrollTop = 0;
+  $('btnCloseCif').click();
+}
+$('lvExit').addEventListener('click', liveExit);
+$('lvPrev').addEventListener('click', ()=>liveSong(-1)); $('lvNext').addEventListener('click', ()=>liveSong(1));
+$('lvPgUp').addEventListener('click', ()=>livePage(-1)); $('lvPgDn').addEventListener('click', ()=>livePage(1));
+window.addEventListener('resize', ()=>{ if(LIVE.on) setTimeout(liveLayout, 150); });
+window.addEventListener('orientationchange', ()=>{ if(LIVE.on) setTimeout(liveLayout, 350); });
+{ const w = $('cifPageWrap'); let g = null;
+  w.addEventListener('click', e=>{ if(LIVE.on){ e.stopPropagation(); e.preventDefault(); } }, true);
+  w.addEventListener('pointerdown', e=>{ if(!LIVE.on) return; g = { x:e.clientX, y:e.clientY, t:Date.now() }; }, true);
+  w.addEventListener('pointerup', e=>{
+    if(!LIVE.on || !g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y, ax = Math.abs(dx), ay = Math.abs(dy); const t0 = g; g = null;
+    if(ax > 70 && ax > ay * 1.4){ liveSong(dx < 0 ? 1 : -1); return; }
+    if(ay > 70 && ay > ax * 1.4){ livePage(dy < 0 ? 1 : -1); return; }
+    if(ax < 12 && ay < 12 && Date.now() - t0.t < 600){ const r = w.getBoundingClientRect(), f = (e.clientX - r.left) / r.width; if(f > 0.62) livePage(1); else if(f < 0.38) livePage(-1); }
+  }, true);
+  w.addEventListener('pointercancel', ()=>{ g = null; }, true);
+}
 /* ---- leer: baja sola y en silencio, como el modo en vivo ---- */
 const RD = { on:false, raf:0, last:null, acc:0, hold:false };
 function rdSpeed(d){ const st = state.settings; let v = typeof st.scrollSpeed === 'number' ? st.scrollSpeed : 30; if(d){ v = Math.max(1, Math.min(80, speedNext(v, d > 0 ? 1 : -1))); st.scrollSpeed = v; saveState(); } $('cpRVal').textContent = v; return v; }
