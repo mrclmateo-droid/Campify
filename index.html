@@ -557,6 +557,9 @@ body.lib-select #songGrid{padding-bottom:90px;}
 .song-card .title{font-size:16px; font-weight:650; line-height:1.25; padding-right:64px;}
 .song-card .artist{font-size:13px; color:var(--text-dim);}
 .song-card .meta{display:flex; gap:8px; margin-top:auto;}
+.song-card-lyr{position:absolute; bottom:8px; right:10px; width:36px; height:34px; border-radius:9px; border:0; background:transparent; font-size:18px; cursor:pointer; opacity:.75;}
+.song-card-lyr:hover{background:var(--bg-elev-2); opacity:1;}
+body.lib-select .song-card-lyr{display:none !important;}
 .song-card-edit{
   position:absolute; top:10px; right:10px; width:34px; height:34px; border-radius:9px; border:0; background:transparent;
   color:var(--text-faint); display:flex; align-items:center; justify-content:center; cursor:pointer;
@@ -1207,6 +1210,7 @@ body.stage-mode .present-play{display:none !important;}
         <button class="btn" id="btnOpenLyricsEditorTop"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg> Editar letra</button>
         <button class="btn" id="btnOpenChartEditorTop"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M3 10h18"/></svg> Editar tabla</button>
         <button class="btn ghost" id="btnEdMoreOptions"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg> Más opciones</button>
+        <button class="btn" id="btnEdLyricsFind" style="display:none;">Buscar letra</button>
         <button class="btn" id="btnEdDuplicate" style="display:none;"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg> Duplicar</button>
         <button class="btn" id="btnReharmonize" title="Crea una copia con séptimas diatónicas según la tonalidad" style="display:none;"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 9l12-2"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> Reharmonizar</button>
         <button class="btn" id="btnShowChords" title="Ver diagramas de los acordes de esta canción" style="display:none;"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M3 10h18"/></svg> Ver acordes</button>
@@ -1419,6 +1423,7 @@ body.stage-mode .present-play{display:none !important;}
     <button class="btn small play-btn present-play" id="btnPresentPlay" title="Reproducir los acordes">▶</button>
     <button class="btn small play-set-btn present-play" id="btnPresentPlaySet" title="Ajustes de sonido">🎚</button>
     <button class="btn small bass-only" id="btnPresentBass" title="Editar la tab de bajo">🎸 Tab</button>
+    <button class="btn icon ghost" id="btnLyricsPresent" title="Buscar y pegar la letra" style="font-size:20px;">📝</button>
     <button class="btn icon ghost" id="btnEditFromPresent" title="Editar esta canción"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
     <button class="btn icon ghost" id="btnExportPdfPresent" title="Exportar esta canción como PDF"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg></button>
     <button class="btn icon ghost hidden" id="btnYoutubePresent" title="Escuchar en YouTube"><svg viewBox="0 0 24 24" style="width:32px;height:32px;stroke:#ff3b30;"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="M10 9l5 3-5 3z" fill="var(--bg)" stroke="none"/></svg></button>
@@ -3195,6 +3200,7 @@ function renderLibrary(){
       <button class="song-card-delete" data-delete-id="${s.id}" title="Eliminar" aria-label="Eliminar ${escapeHtml(s.title)}">
         <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>
       </button>
+      <button class="song-card-lyr" data-lyr-id="${s.id}" title="Buscar y pegar la letra" aria-label="Letra de ${escapeHtml(s.title)}">📝</button>
       <button class="song-card-edit" data-edit-id="${s.id}" title="Editar" aria-label="Editar ${escapeHtml(s.title)}">
         <svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
       </button>
@@ -3220,6 +3226,7 @@ function renderLibrary(){
     card.addEventListener('click', open);
     card.addEventListener('keydown', e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); open(); } });
   });
+  grid.querySelectorAll('.song-card-lyr').forEach(btn=>{ btn.addEventListener('click', e=>{ e.stopPropagation(); openLyricsPaster(btn.dataset.lyrId, { onEnd:()=>{ try{ renderLibrary(); }catch(_){} } }); }); });
   grid.querySelectorAll('.song-card-edit').forEach(btn=>{
     btn.addEventListener('click', e=>{
       e.stopPropagation(); // don't also trigger the card's "open presentation" click
@@ -5035,12 +5042,14 @@ document.getElementById('btnOpenLyricsEditorTop').addEventListener('click', open
 // The less-frequent editor actions live in their original hidden buttons
 // (keeping their existing click handlers intact) — this sheet just offers
 // a tidier way to trigger them, instead of a long row of buttons up top.
+document.getElementById('btnEdLyricsFind').addEventListener('click', ()=>{ if(ui.editingSongId) openLyricsPaster(ui.editingSongId); else toast('Guardá la canción primero'); });
 document.getElementById('btnEdMoreOptions').addEventListener('click', ()=>{
   const items = [
     { id:'btnEdTranspose', label:'Cambiar tono / simplificar', a:'Reescribe los acordes en otro tono, o los deja más simples', icon:'<svg viewBox="0 0 24 24"><path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4"/></svg>' },
     { id:'btnEdSpell', label:'♯ / ♭ de toda la canción', a:'Pasa los acordes y el tono a sostenidos o bemoles (C# ↔ Db)', icon:'<svg viewBox="0 0 24 24"><path d="M8 4v14M8 10c4-2 6 0 6 3s-2 4-6 3"/></svg>' },
     { id:'btnLyrClean', label:'Limpiar espacios de la letra', a:'Junta sílabas partidas y separa palabras pegadas, con vista previa', icon:'<svg viewBox="0 0 24 24"><path d="M3 21l9-9M12 12l3-8 5 5-8 3zM7 17l-2 2"/></svg>' },
     { id:'btnEdImportPdf', label:'Importar PDF a esta canción', a:'Lee un PDF de acordes y lo pone en la letra de esta canción', icon:'<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 12v6M9 15l3-3 3 3"/></svg>' },
+    { id:'btnEdLyricsFind', label:'Buscar y pegar letra', a:'Busca la letra en internet y la pega acá limpia', icon:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>' },
     { id:'btnEdDuplicate', label:'Duplicar', icon:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>' },
     { id:'btnReharmonize', label:'Reharmonizar', a:'Crea una copia con séptimas diatónicas según la tonalidad', icon:'<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 9l12-2"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>' },
     { id:'btnShowChords', label:'Ver acordes', a:'Diagramas de los acordes de esta canción', icon:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M3 10h18"/></svg>' },
@@ -8463,6 +8472,7 @@ document.getElementById('btnPlayPause').addEventListener('click', togglePlayback
 document.getElementById('btnRestartScroll').addEventListener('click', ()=>{ setScrollTop(0); });
 
 /* ---- stage mode ---- */
+document.getElementById('btnLyricsPresent').addEventListener('click', ()=>{ const sg = currentPresentSong(); if(!sg) return; openLyricsPaster(sg.id, { onEnd:()=>{ const s2 = currentPresentSong(); if(s2){ try{ renderPresentContent(s2); }catch(_){} } } }); });
 document.getElementById('btnEditFromPresent').addEventListener('click', ()=>{
   const s = currentPresentSong();
   if(!s) return;
@@ -13106,7 +13116,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v131';
+const CIF_VER = 'v132';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
