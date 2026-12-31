@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es" manifest="cantante.appcache">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Cantante">
+<title>CRO-Chords · Cantante</title>
+<style>
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0; height:100%; background:#101114; color:#edebe6; font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;}
+body.light{background:#f3f1ec; color:#1c1b19;}
+.hidden{display:none !important;}
+button{font:inherit; color:inherit; background:#25272d; border:1px solid #3a3d45; border-radius:10px; padding:10px 14px; margin:0;}
+body.light button{background:#e6e3dc; border-color:#c8c4ba;}
+button.pri{background:#e3a548; color:#1a1304; border-color:#e3a548; font-weight:700;}
+button.on{background:#e3a548; color:#1a1304; border-color:#e3a548;}
+#home{position:absolute; top:0; left:0; right:0; bottom:0; display:-webkit-flex; display:flex; -webkit-flex-direction:column; flex-direction:column;}
+#bar{display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; padding:12px 14px; border-bottom:1px solid #2c2f36;}
+#bar h1{font-size:20px; margin:0; -webkit-flex:1; flex:1;}
+#chips{padding:10px 14px 4px; white-space:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch;}
+#chips button{margin-right:8px;}
+#q{display:block; width:calc(100% - 28px); margin:8px 14px; padding:12px 14px; font-size:18px; border-radius:10px; border:1px solid #3a3d45; background:#1a1c21; color:inherit;}
+body.light #q{background:#fff; border-color:#c8c4ba;}
+#list{-webkit-flex:1; flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:0 0 30px;}
+.row{padding:14px 16px; border-bottom:1px solid #23252b; font-size:20px;}
+body.light .row{border-color:#ddd8cd;}
+.row small{display:block; font-size:14px; opacity:.6; margin-top:3px;}
+.row .ann{float:right; font-size:13px; color:#e3a548;}
+#empty{padding:40px 24px; text-align:center; line-height:1.5; font-size:18px; opacity:.85;}
+#song{position:absolute; top:0; left:0; right:0; bottom:0; display:-webkit-flex; display:flex; -webkit-flex-direction:column; flex-direction:column; background:inherit;}
+#sbar{display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; padding:8px 10px; border-bottom:1px solid #2c2f36; white-space:nowrap; overflow-x:auto;}
+#sbar button{margin-right:6px; padding:9px 12px;}
+#stitle{-webkit-flex:1; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:650; font-size:17px; margin:0 8px;}
+#vp{position:relative; -webkit-flex:1; flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch;}
+#lyr{position:relative; z-index:1; padding:24px 22px 45vh; font-family:Menlo,"Courier New",monospace; font-size:24px; line-height:3.2; white-space:pre-wrap;}
+#cv{position:absolute; top:0; left:0; width:100%; z-index:2; pointer-events:none;}
+#sym{position:absolute; top:0; left:0; width:100%; height:100%; z-index:2; pointer-events:none;}
+.sy{position:absolute; width:1.6em; height:1.6em; -webkit-transform:translate(-50%,-50%); transform:translate(-50%,-50%); display:-webkit-flex; display:flex; -webkit-align-items:center; align-items:center; -webkit-justify-content:center; justify-content:center; color:#ffd400; text-shadow:0 1px 3px rgba(0,0,0,.6);}
+.sy svg{width:1.05em; height:1.05em; stroke:#ffd400; fill:none; stroke-width:2.4;}
+.sy b{font-family:Menlo,"Courier New",monospace; font-weight:800; font-size:.9em; line-height:1; white-space:nowrap;}
+.sy.tb{width:auto; height:auto; background:#e35a7b; color:#fff; font-size:.85em; font-weight:600; padding:4px 8px; border-radius:8px; white-space:nowrap; text-shadow:none; font-family:-apple-system,Helvetica,Arial,sans-serif;}
+#msg{position:fixed; left:50%; bottom:30px; -webkit-transform:translateX(-50%); transform:translateX(-50%); background:#000c; color:#fff; padding:10px 16px; border-radius:20px; font-size:15px; z-index:9;}
+#load{padding:16px;}
+#load textarea{width:100%; height:120px; font-size:14px; border-radius:10px; padding:10px; background:#1a1c21; color:inherit; border:1px solid #3a3d45;}
+</style>
+</head>
+<body>
+<div id="home">
+  <div id="bar"><h1>🎤 Cantante</h1><button id="btnTheme">☀︎</button><button id="btnLoad" class="pri" style="margin-left:8px;">Cargar datos</button></div>
+  <div id="chips"></div>
+  <input id="q" type="search" placeholder="Buscar canción o artista" autocapitalize="off" autocorrect="off">
+  <div id="list"></div>
+</div>
+<div id="song" class="hidden">
+  <div id="sbar">
+    <button id="bBack">✕</button>
+    <button id="bPrev">◀</button>
+    <div id="stitle"></div>
+    <button id="bNext">▶</button>
+    <button id="bFm">A−</button><button id="bFp">A+</button>
+    <button id="bPlay">▶ Scroll</button><button id="bSm">−</button><span id="sv" style="min-width:22px; text-align:center;"></span><button id="bSp">+</button>
+  </div>
+  <div id="vp"><div id="lyr"></div><canvas id="cv"></canvas><div id="sym"></div></div>
+</div>
+<div id="load" class="hidden"></div>
+<div id="msg" class="hidden"></div>
+
+<script>
+(function(){
+  var KEY = 'cantante.v1', REF = 24;
+  var data = { songs: [], tracklists: [] }, cur = { list: 'all', ids: [], i: 0, fs: 24 };
+  var auto = { on:false, raf:0, last:0, acc:0, speed:3 };
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function toast(t){ var m = $('msg'); m.textContent = t; m.className = ''; clearTimeout(toast.t); toast.t = setTimeout(function(){ m.className = 'hidden'; }, 2600); }
+
+  /* misma lógica que la app para saber qué líneas son acordes (los índices de palabra deben coincidir) */
+  var CHORD_RE = /^([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|[#b]|\d)*)(\/([A-G])([#b]?))?$/;
+  function isChordLine(line){ var t = line.replace(/^\s+|\s+$/g, ''); if(!t) return false; var tk = t.match(/\S+/g) || []; if(!tk.length) return false; for(var i=0;i<tk.length;i++){ if(!CHORD_RE.test(tk[i])) return false; } return true; }
+  function plainLyrics(ly){ var out = [], L = (ly || '').split('\n'); for(var i=0;i<L.length;i++){ if(isChordLine(L[i]) || /^§/.test(L[i] || '')) continue; out.push(L[i]); } return out.join('\n'); }
+
+  function store(){ try{ localStorage.setItem(KEY, JSON.stringify(data)); return true; }catch(e){ return false; } }
+  function restore(){ try{ var s = localStorage.getItem(KEY); if(s){ var d = JSON.parse(s); if(d && d.songs) data = d; } }catch(e){} try{ if(localStorage.getItem('cantante.light') === '1') document.body.className = 'light'; }catch(e){} }
+
+  function importBackup(obj){
+    var songs = [], src = (obj && obj.songs) || (obj && obj.state && obj.state.songs) || [];
+    for(var i=0;i<src.length;i++){ var s = src[i]; if(!s.lyrics || !String(s.lyrics).replace(/\s+/g,'')) continue;
+      songs.push({ id:s.id, title:s.title || '', artist:s.artist || '', key:s.key || '', lyrics:s.lyrics, ann:(s.singerAnnotations instanceof Array) ? s.singerAnnotations : [], sym:(s.singerSymbols instanceof Array) ? s.singerSymbols : [] }); }
+    var tls = (obj && obj.tracklists) || (obj && obj.state && obj.state.tracklists) || [], out = [];
+    for(var j=0;j<tls.length;j++) out.push({ id:tls[j].id, name:tls[j].name || '', songIds:tls[j].songIds || [] });
+    if(!songs.length){ toast('El archivo no trae canciones con letra'); return false; }
+    data = { songs: songs, tracklists: out, at: new Date().getTime() };
+    if(!store()) toast('Cargué los datos, pero no se pudieron guardar en este iPad (poco espacio)');
+    else toast(songs.length + ' canciones con letra cargadas');
+    return true;
+  }
+
+  /* ---------- lista ---------- */
+  function songById(id){ for(var i=0;i<data.songs.length;i++) if(data.songs[i].id === id) return data.songs[i]; return null; }
+  function visibleSongs(){
+    var q = $('q').value.toLowerCase().replace(/^\s+|\s+$/g, ''), base = [], i;
+    if(cur.list === 'all'){ base = data.songs.slice().sort(function(a,b){ return a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1; }); }
+    else { for(i=0;i<data.tracklists.length;i++){ if(data.tracklists[i].id === cur.list){ var ids = data.tracklists[i].songIds; for(var k=0;k<ids.length;k++){ var s = songById(ids[k]); if(s) base.push(s); } } } }
+    if(!q) return base;
+    var out = []; for(i=0;i<base.length;i++){ if((base[i].title + ' ' + base[i].artist).toLowerCase().indexOf(q) > -1) out.push(base[i]); } return out;
+  }
+  function renderChips(){
+    var h = '<button data-l="all" class="' + (cur.list === 'all' ? 'on' : '') + '">Todas (' + data.songs.length + ')</button>';
+    for(var i=0;i<data.tracklists.length;i++){ var t = data.tracklists[i]; h += '<button data-l="' + esc(t.id) + '" class="' + (cur.list === t.id ? 'on' : '') + '">' + esc(t.name) + '</button>'; }
+    $('chips').innerHTML = h;
+  }
+  function renderList(){
+    renderChips();
+    var L = visibleSongs(), h = '';
+    if(!data.songs.length){ $('list').innerHTML = '<div id="empty">Todavía no hay canciones.<br>Tocá <b>Cargar datos</b> y elegí la copia de seguridad que exportás desde CRO-Chords (Ajustes → Exportar biblioteca).</div>'; return; }
+    if(!L.length){ $('list').innerHTML = '<div id="empty">No hay canciones para mostrar.</div>'; return; }
+    for(var i=0;i<L.length;i++){ var s = L[i], has = (s.ann && s.ann.length) || (s.sym && s.sym.length); h += '<div class="row" data-i="' + i + '">' + (has ? '<span class="ann">✎ anotada</span>' : '') + esc(s.title) + '<small>' + esc(s.artist) + (s.key ? ' · ' + esc(s.key) : '') + '</small></div>'; }
+    $('list').innerHTML = h; cur.ids = []; for(var j=0;j<L.length;j++) cur.ids.push(L[j].id);
+  }
+
+  /* ---------- canción ---------- */
+  function words(){ return $('lyr').querySelectorAll('.w'); }
+  function wordPos(idx){ var w = words()[idx]; if(!w) return null; var cr = $('cv').getBoundingClientRect(), r = w.getBoundingClientRect(); return { x: r.left - cr.left, y: r.top - cr.top }; }
+  function renderLyrics(song){
+    var text = plainLyrics(song.lyrics), lines = text.split('\n'), h = '';
+    for(var i=0;i<lines.length;i++){ var line = lines[i]; if(!line.replace(/\s+/g,'')){ h += '<br>'; continue; }
+      var parts = line.split(/(\s+)/); for(var k=0;k<parts.length;k++){ var p = parts[k]; if(!p.length) continue; if(!p.replace(/\s+/g,'')) h += p; else h += '<span class="w">' + esc(p) + '</span>'; } h += '<br>'; }
+    $('lyr').innerHTML = h;
+  }
+  var SYM = { breath:'○', sustain:'—', pitchUp:'T↑', pitchDown:'T↓', accent:'!', pauseShort:'/', pauseMarked:'//', pitchUpGrad:'↗', pitchDownGrad:'↘', sustainLong:'——', volumeUp:'V↑', volumeDown:'V↓', volumeUpGrad:'>↑', volumeDownGrad:'<↓', vibrato:'~', pedalNote:'P——' };
+  function redraw(){
+    var song = songById(cur.ids[cur.i]); if(!song) return;
+    var lyr = $('lyr'), cv = $('cv'), w = lyr.clientWidth, h = lyr.scrollHeight, dpr = window.devicePixelRatio || 1;
+    while(w * h * dpr * dpr > 14000000 && dpr > 1) dpr = Math.max(1, dpr - 0.5);
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px';
+    var ctx = cv.getContext('2d'); ctx.scale(dpr, dpr); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    var st = song.ann || [], i, j;
+    for(i=0;i<st.length;i++){ var s = st[i]; if(!s.points || s.points.length < 2 || s.anchorWordIdx == null) continue; var a = wordPos(s.anchorWordIdx); if(!a) continue;
+      ctx.strokeStyle = s.color || '#e3a548'; ctx.lineWidth = (s.widthEm || 0.1) * cur.fs; ctx.beginPath();
+      for(j=0;j<s.points.length;j++){ var p = s.points[j], x = a.x + p.dx * cur.fs, y = a.y + p.dy * cur.fs; if(j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
+    var layer = $('sym'); layer.innerHTML = ''; var sy = song.sym || [];
+    for(i=0;i<sy.length;i++){ var m = sy[i]; if(m.anchorWordIdx == null) continue; var an = wordPos(m.anchorWordIdx); if(!an) continue;
+      var el = document.createElement('div'); el.className = 'sy' + (m.type === 'textbox' ? ' tb' : ''); el.style.left = (an.x + m.dx * REF) + 'px'; el.style.top = (an.y + m.dy * REF) + 'px'; el.style.fontSize = cur.fs + 'px';
+      if(m.type === 'textbox') el.textContent = m.text || '';
+      else if(m.type === 'slur') el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 16c4-8 12-8 16 0"/></svg>';
+      else el.innerHTML = '<b>' + esc(SYM[m.type] || '•') + '</b>';
+      layer.appendChild(el); }
+  }
+  function openSong(i){
+    if(i < 0 || i >= cur.ids.length) return; autoStop(); cur.i = i;
+    var s = songById(cur.ids[i]); $('stitle').textContent = s.title + (s.artist ? ' · ' + s.artist : '');
+    $('home').className = 'hidden'; $('song').className = '';
+    $('lyr').style.fontSize = cur.fs + 'px'; renderLyrics(s); $('vp').scrollTop = 0; redraw(); setTimeout(redraw, 150);
+    $('bPrev').style.opacity = i > 0 ? 1 : .35; $('bNext').style.opacity = i < cur.ids.length - 1 ? 1 : .35;
+  }
+  function closeSong(){ autoStop(); $('song').className = 'hidden'; $('home').className = ''; }
+  function setFs(d){ cur.fs = Math.max(14, Math.min(64, cur.fs + d)); $('lyr').style.fontSize = cur.fs + 'px'; redraw(); try{ localStorage.setItem('cantante.fs', cur.fs); }catch(e){} }
+
+  /* ---------- autoscroll ---------- */
+  function autoTick(t){ if(!auto.on) return; var dt = Math.min(0.25, (t - auto.last) / 1000); auto.last = t; auto.acc += auto.speed * 12 * dt; var vp = $('vp'); if(auto.acc >= 1){ var px = Math.floor(auto.acc); auto.acc -= px; vp.scrollTop = vp.scrollTop + px; } auto.raf = requestAnimationFrame(autoTick); }
+  function autoStart(){ auto.on = true; auto.last = performance && performance.now ? performance.now() : new Date().getTime(); auto.acc = 0; $('bPlay').textContent = '❚❚ Pausa'; $('bPlay').className = 'on'; auto.raf = requestAnimationFrame(autoTick); }
+  function autoStop(){ auto.on = false; cancelAnimationFrame(auto.raf); $('bPlay').textContent = '▶ Scroll'; $('bPlay').className = ''; }
+  function speedShow(){ $('sv').textContent = auto.speed; }
+
+  /* ---------- carga de datos ---------- */
+  function openLoad(){
+    var l = $('load'); l.className = '';
+    l.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; z-index:8; overflow:auto; background:' + (document.body.className === 'light' ? '#f3f1ec' : '#101114') + ';';
+    l.innerHTML = '<h2 style="margin-top:6px;">Cargar datos</h2>' +
+      '<p style="line-height:1.5;">1) En CRO-Chords (tu iPad nuevo): <b>Ajustes → Exportar biblioteca</b> (baja un archivo .json).<br>2) Pasalo a este iPad (AirDrop no existe en iOS 10: usá iCloud Drive, mail o la nube que tengas).<br>3) Elegilo acá:</p>' +
+      '<p><input type="file" id="fileIn" accept=".json,application/json"></p>' +
+      '<p style="line-height:1.5;">O pegá una dirección (URL) directa al archivo:</p><p><input id="urlIn" type="url" placeholder="https://…" style="width:100%; padding:12px; font-size:16px; border-radius:10px; border:1px solid #3a3d45; background:#1a1c21; color:inherit;"> <button id="urlGo" style="margin-top:8px;">Descargar</button></p>' +
+      '<p style="line-height:1.5;">O pegá el contenido del archivo:</p><textarea id="txtIn" placeholder="{ &quot;songs&quot;: [ … ] }"></textarea><p><button id="txtGo">Usar este texto</button></p>' +
+      '<p><button id="loadX">Cerrar</button></p>';
+    $('loadX').onclick = function(){ l.className = 'hidden'; };
+    function done(ok){ if(ok){ l.className = 'hidden'; cur.list = 'all'; renderList(); } }
+    function fromText(t){ try{ done(importBackup(JSON.parse(t))); }catch(e){ toast('No pude leer ese archivo (¿es la copia de seguridad en .json?)'); } }
+    $('fileIn').onchange = function(){ var f = this.files && this.files[0]; if(!f) return; var r = new FileReader(); r.onload = function(){ fromText(r.result); }; r.onerror = function(){ toast('No pude abrir el archivo'); }; r.readAsText(f); };
+    $('txtGo').onclick = function(){ fromText($('txtIn').value); };
+    $('urlGo').onclick = function(){ var u = $('urlIn').value; if(!u) return; var x = new XMLHttpRequest(); x.open('GET', u, true); x.onload = function(){ if(x.status >= 200 && x.status < 300) fromText(x.responseText); else toast('No se pudo descargar (' + x.status + ')'); }; x.onerror = function(){ toast('No se pudo descargar (la dirección debe permitir acceso desde otro sitio)'); }; x.send(); };
+  }
+
+  /* ---------- eventos ---------- */
+  $('btnLoad').onclick = openLoad;
+  $('btnTheme').onclick = function(){ var l = document.body.className !== 'light'; document.body.className = l ? 'light' : ''; try{ localStorage.setItem('cantante.light', l ? '1' : '0'); }catch(e){} };
+  $('chips').onclick = function(e){ var b = e.target; while(b && b !== this && !(b.getAttribute && b.getAttribute('data-l'))) b = b.parentNode; if(b && b.getAttribute && b.getAttribute('data-l')){ cur.list = b.getAttribute('data-l'); renderList(); } };
+  $('q').oninput = renderList;
+  $('list').onclick = function(e){ var r = e.target; while(r && r !== this && !(r.getAttribute && r.getAttribute('data-i'))) r = r.parentNode; if(r && r.getAttribute && r.getAttribute('data-i') != null) openSong(parseInt(r.getAttribute('data-i'), 10)); };
+  $('bBack').onclick = closeSong; $('bPrev').onclick = function(){ openSong(cur.i - 1); }; $('bNext').onclick = function(){ openSong(cur.i + 1); };
+  $('bFm').onclick = function(){ setFs(-2); }; $('bFp').onclick = function(){ setFs(2); };
+  $('bPlay').onclick = function(){ if(auto.on) autoStop(); else autoStart(); };
+  $('bSm').onclick = function(){ auto.speed = Math.max(1, auto.speed - 1); speedShow(); }; $('bSp').onclick = function(){ auto.speed = Math.min(15, auto.speed + 1); speedShow(); };
+  /* deslizar horizontal = canción anterior / siguiente */
+  (function(){ var x0 = 0, y0 = 0, t0 = 0; var vp = $('vp');
+    vp.addEventListener('touchstart', function(e){ var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = new Date().getTime(); }, false);
+    vp.addEventListener('touchend', function(e){ var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; if(new Date().getTime() - t0 < 700 && Math.abs(dx) > 90 && Math.abs(dy) < 50){ openSong(cur.i + (dx < 0 ? 1 : -1)); } }, false); })();
+  window.addEventListener('resize', function(){ if($('song').className === '') redraw(); });
+  window.addEventListener('orientationchange', function(){ setTimeout(function(){ if($('song').className === '') redraw(); }, 300); });
+
+  restore(); try{ var f = parseInt(localStorage.getItem('cantante.fs'), 10); if(f) cur.fs = f; }catch(e){} speedShow(); renderList();
+})();
+</script>
+</body>
+</html>
