@@ -919,6 +919,12 @@ body.stage-mode .present-play{display:none !important;}
 #cifScreen, #cifTrain{position:fixed; inset:0; z-index:145; background:var(--bg); display:flex; flex-direction:column;}
 #cifScreen.hidden, #cifTrain.hidden{display:none;}
 #cifTrain{z-index:146;}
+#cifKb{display:none; flex:none; flex-direction:column; gap:6px; padding:6px 10px calc(8px + env(safe-area-inset-bottom)); background:var(--bg-elev); border-top:1px solid var(--border); position:relative;}
+#cifScreen.kb-on #cifKb{display:flex;} #cifScreen.kb-on #cifHelp{display:none !important;} #cifScreen.kb-on #btnCifOk{display:none !important;} #cifScreen.cif-player #cifKb, #cifScreen.cif-live #cifKb{display:none !important;}
+#cifKbTop{display:flex; align-items:center; gap:10px; min-height:34px;} #cifKbPos{font-size:12px; color:var(--text-dim); white-space:nowrap;} #cifKbTxt{font-size:22px; font-weight:650; font-family:var(--cif-font); letter-spacing:.02em;}
+#cifKbTabs{display:flex; gap:6px;} #cifKbKeys{display:flex; flex-wrap:wrap; gap:6px;} #cifKbKeys .btn{flex:1 1 11%; min-width:46px; padding:12px 4px; font-size:19px;}
+#cifKbCtl{display:flex; gap:6px;} #cifKbCtl .btn{flex:1; padding:12px 4px; font-size:15px;}
+.cif-kbsel{position:absolute; top:6%; bottom:6%; border:3px solid var(--accent); border-radius:10px; background:rgba(80,140,255,.10); pointer-events:none; z-index:3;}
 #cifPageWrap{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; background:#f7f5ef; color:#14161a;}
 #cifPage{max-width:1000px; margin:0 auto; padding:6px 0 0;}
 .cif-row{position:relative; width:100%; aspect-ratio:1000/180; border-bottom:1px solid #d9d5c8; color:#14161a;}
@@ -1764,6 +1770,13 @@ body.stage-mode .present-play{display:none !important;}
   </div>
   <div id="cifTrainHint" class="hint hidden">Ya lee letra genérica. Para que lea mejor la tuya, tocá acá: primero cada símbolo y después acordes completos (opcional). También aprende cada vez que corregís un acorde.</div>
   <div id="cifPageWrap"><div id="cifHead"><div id="cifSong"></div><div id="cifMeta"></div></div><div id="cifPage"></div><div id="cifAddRow"><button class="btn" id="btnCifLine">＋ Línea</button><button class="btn" id="btnCifSec">＋ Sección</button></div><div id="cifFoot">Cifrado · <span id="cifInfo"></span> <span id="cifVer"></span></div></div>
+  <div id="cifKb">
+    <div id="cifKbTop"><span id="cifKbPos"></span><span id="cifKbTxt"></span><span style="flex:1"></span><button type="button" class="btn small" id="cifKbNat" title="Teclado normal del iPad">ABC ⌨️</button><button type="button" class="btn small" id="cifKbX" title="Cerrar el teclado">✕</button></div>
+    <div id="cifKbTabs"><button type="button" class="btn small primary" data-kt="n">Acorde</button><button type="button" class="btn small" data-kt="q">Calidad</button><button type="button" class="btn small" data-kt="e">Extensión</button><button type="button" class="btn small" data-kt="s">Símbolos</button></div>
+    <div id="cifKbKeys"></div>
+    <div id="cifKbCtl"><button type="button" class="btn" data-kc="prev">◀ Compás</button><button type="button" class="btn" data-kc="sp">␣ Otro acorde</button><button type="button" class="btn" data-kc="next">Compás ▶</button><button type="button" class="btn" data-kc="line">↵ Línea nueva</button><button type="button" class="btn" data-kc="del">⌫</button></div>
+    <input type="text" id="cifKbIn" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" style="position:absolute; left:-9999px; width:1px; opacity:0;">
+  </div>
   <button id="btnCifOk" title="Pasar la tinta reconocida a la tabla">✓ OK<small>a la tabla</small></button>
   <div id="liveBar">
     <button class="btn" id="lvExit" title="Salir del modo vivo">✕</button>
@@ -12364,6 +12377,7 @@ const endDraw = e=>{
       if(ei >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openMarkSheet(d.i, 'end', ei); return; }
       const bi = (T0.bars||[]).findIndex(b=> Math.abs(px - (b.x+(b.n>1?4:1))) < 9 && py >= 40);
       if(bi >= 0){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); openBarSheet(d.i, bi); return; }
+      if(KB.on && py >= 30 && window.__kbTap(d.i, px)){ row.s = row.s.filter(st=>st !== sc); renderRowAt(d.i); kbDrawSel(); return; }
       const ti0 = pickTypedCh(row, px, py);
       if(ti0 < 0){
         const an = analyze(Object.assign({}, row, { s: row.s.filter(st=>st !== sc) }));
@@ -12699,6 +12713,7 @@ function openMeasureTools(ri, x0){
     ${btn('mtRep','🔁 Repetir este compás… (×N)')}
     ${btn('mtMulti','📐 Varios compases: copiar, repetir, transponer, eliminar…')}
     ${btn('mtSecCopy','📋 Copiar la sección de este compás')}${window.__secClip ? btn('mtSecPaste','📥 Pegar la sección copiada después de esta sección') : ''}
+    ${k > 0 ? btn('mtBrk','↵ Empezar línea nueva desde este compás') : ''}
     ${btn('mtMerge','⇢ Unir con el siguiente (quedan los dos acordes en uno)')}
     ${btn('mtLine','☰ Repetir esta línea (la duplica abajo)')}
     ${btn('mtRh','🎼 Rearmonizar esta línea (crea una copia)')}
@@ -12738,6 +12753,7 @@ function openMeasureTools(ri, x0){
   };
   $('mtSecCopy').addEventListener('click', ()=>{ const i = secIdxHere(); closeSheet(); if(i < 0){ toast('No encontré la sección'); return; } cifSecCopy(i); });
   if($('mtSecPaste')) $('mtSecPaste').addEventListener('click', ()=>{ const i = secIdxHere(); closeSheet(); if(i < 0){ toast('No encontré la sección'); return; } cifSecPaste(i); });
+  if($('mtBrk')) $('mtBrk').addEventListener('click', ()=>{ closeSheet(); cifBreakLine(ri, k); toast('Línea nueva desde ese compás'); });
   $('mtMulti').addEventListener('click', ()=>{
     const maxN = bars.length - k; let N = Math.min(2, maxN);
     const clipN = (window.__mtClip || []).length;
@@ -13072,7 +13088,7 @@ $('btnCifTrainExit').addEventListener('click', ()=>{ $('cifTrain').classList.add
 $('btnCifTrainReset').addEventListener('click', ()=> confirmSheet('Borrar mi letra', 'Se borran todas las plantillas aprendidas. ¿Seguro?', ()=>{ TPL = {}; TPLV++; saveTpl(); renderAll(); toast('Letra borrada'); }, 'Borrar'));
 
 /* ---- abrir / cerrar / barra ---- */
-function openCif(){
+function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.remove('kb-on'); }catch(_){} 
   SONG = ui.editingSongId ? state.songs.find(x=>x.id===ui.editingSongId) : null;
   const chartTxt = (($('fChartText') && $('fChartText').value) || '').trim();
   let c = SONG && SONG.cif;
@@ -13116,7 +13132,7 @@ function openCif(){
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v132';
+const CIF_VER = 'v133';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13372,7 +13388,7 @@ $('btnCifMenuBar').addEventListener('click', ()=> cifMenu('Compases', [['@bar_ad
 $('btnCifMenuSong').addEventListener('click', ()=> cifMenu('Canción', [['@info','ℹ️ Datos: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)']]));
 $('btnCifMenuExp').addEventListener('click', ()=> cifMenu('Exportar', [['@pdf','📄 PDF de esta hoja'],['@exp_ireal','🎹 A iReal Pro (esta canción)'],['@exp_json','📦 Archivo de la canción (JSON)']]));
 $('btnCifMore').addEventListener('click', ()=>{
-  cifMenu('Más opciones', [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Teclado'],['@lyrics','📥 Traer desde una letra con acordes'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@pdf','📄 Exportar esta hoja a PDF']]);
+  cifMenu('Más opciones', [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Escribir en la tabla (modo libre)'],['@lyrics','📥 Traer desde una letra con acordes'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@pdf','📄 Exportar esta hoja a PDF']]);
 });
 $('btnCifFinger').addEventListener('click', ()=>{ FINGER = !FINGER; $('btnCifFinger').classList.toggle('primary', FINGER); $('cifPage').classList.toggle('finger', FINGER); });
 $('btnCifTrain').addEventListener('click', openTrain);
@@ -13382,7 +13398,145 @@ function waitLabel(){ const w = (state.settings && state.settings.cifWait) || 35
 $('btnCifWait').addEventListener('click', ()=>{ state.settings = state.settings || {}; const o = [350, 500, 800, 1200], c = state.settings.cifWait || 350; state.settings.cifWait = o[(o.indexOf(c)+1) % o.length]; saveState(); waitLabel(); toast('Lee ' + (state.settings.cifWait/1000) + ' s después de que dejás de escribir'); });
 $('btnCifFont').addEventListener('click', ()=>{ state.settings = state.settings || {}; state.settings.cifFont = state.settings.cifFont === 'clasica' ? 'hand' : 'clasica'; saveState(); applyCifFont(); renderAll(); toast(state.settings.cifFont === 'clasica' ? 'Letra clásica' : 'Letra manuscrita'); });
 $('btnCifPlaySet').addEventListener('click', ()=>{ const b = document.querySelector('.play-set-btn'); if(b) b.click(); });
-$('btnCifKb').addEventListener('click', ()=>$('btnCifKeys').click());
+
+/* ---- teclado de acordes dentro de la hoja ---- */
+const KB = { on:false, ri:-1, k:-1, text:'', tab:'n', native:false };
+const KB_KEYS = {
+  n:[['C','C'],['D','D'],['E','E'],['F','F'],['G','G'],['A','A'],['B','B'],['♯','#'],['♭','b'],['/','/'],['m','m'],['7','7'],['maj7','maj7']],
+  q:[['m','m'],['7','7'],['maj7','maj7'],['m7','m7'],['6','6'],['5','5'],['dim','dim'],['aug','aug'],['sus2','sus2'],['sus4','sus4'],['ø','m7b5'],['°7','dim7']],
+  e:[['9','9'],['11','11'],['13','13'],['add9','add9'],['♭5','b5'],['♯5','#5'],['♭9','b9'],['♯9','#9'],['♯11','#11'],['♭13','b13'],['(','('],[')',')']],
+  s:[['N.C.','N.C.'],['%','%'],['§ Sección','@sec'],['+ Compás','@bar'],['↵ Línea nueva','@line']]
+};
+const kbEmpty = ()=>({ items:[], blank:true, n0:1, n1:1, rc1:0 });
+const kbTokOk = t=> t === '%' || t === 'N.C.' || cifChordOk(t);
+function kbBarsAt(ri){ const r = CIF.rows[ri]; if(!r || r.k !== 'row') return null; return rowBarsFull(ri); }
+function kbEnsure(ri){ const r = CIF.rows[ri]; if(!r) return false; let f = kbBarsAt(ri); if(!f || !f.bars.length){ putBars(ri, [kbEmpty(), kbEmpty(), kbEmpty(), kbEmpty()]); } return true; }
+function kbDrawSel(){
+  document.querySelectorAll('.cif-kbsel').forEach(e=>e.remove());
+  if(!KB.on) return;
+  const el = $('cifPage').querySelector('.cif-row[data-i="' + KB.ri + '"]'); if(!el) return;
+  let f; try{ f = rowBarsFull(KB.ri); }catch(e){ return; } const iv = f.ivs[KB.k]; if(!iv) return;
+  const d = document.createElement('div'); d.className = 'cif-kbsel'; d.style.left = (iv.x0/10) + '%'; d.style.width = ((iv.x1 - iv.x0)/10) + '%'; el.appendChild(d);
+}
+function kbScroll(){ const el = $('cifPage').querySelector('.cif-row[data-i="' + KB.ri + '"]'); if(el) el.scrollIntoView({ block:'center', behavior:'smooth' }); }
+function kbPanel(){
+  const f = KB.on ? kbBarsAt(KB.ri) : null; const b = f && f.bars[KB.k];
+  let lineNo = 0; for(let i=0;i<=KB.ri && i<CIF.rows.length;i++){ if(CIF.rows[i].k === 'row' && CIF.rows[i].typed) lineNo++; }
+  $('cifKbPos').textContent = b ? 'Línea ' + lineNo + ' · compás ' + (KB.k+1) : 'Tocá un compás';
+  $('cifKbTxt').textContent = KB.text || (b ? '—' : '');
+  const keys = KB_KEYS[KB.tab] || [];
+  $('cifKbKeys').innerHTML = keys.map(k=>`<button type="button" class="btn" data-kk="${k[1]}">${k[0]}</button>`).join('');
+  document.querySelectorAll('#cifKbTabs [data-kt]').forEach(t=> t.classList.toggle('primary', t.dataset.kt === KB.tab));
+  $('cifKbNat').textContent = KB.native ? '🎹 Acordes' : 'ABC ⌨️';
+}
+function kbSelect(ri, k, noScroll){
+  kbEnsure(ri); const f = kbBarsAt(ri); if(!f) return;
+  KB.ri = ri; KB.k = Math.max(0, Math.min(k, f.bars.length-1));
+  const b = f.bars[KB.k]; KB.text = b ? b.items.map(it=>it.text).join(' ') : '';
+  kbDrawSel(); kbPanel(); if(!noScroll) kbScroll();
+}
+function kbApply(){
+  const f = kbBarsAt(KB.ri); if(!f || !f.bars[KB.k]) return;
+  const toks = KB.text.trim().split(/\s+/).filter(Boolean).filter(kbTokOk);
+  const beats = f.beats || 4, n = toks.length, tot = Math.max(beats, n);
+  f.bars[KB.k].items = toks.map((t,i)=>({ text:t, sl: n <= beats ? Math.floor(i*beats/n) : i, tot }));
+  f.bars[KB.k].blank = !toks.length;
+  const rows0 = CIF.rows.length;
+  putBars(KB.ri, f.bars); snap(); cifSave();
+  if(CIF.rows.length !== rows0) renderAll(); else { renderRowAt(KB.ri); updateInfo(); }
+  kbDrawSel(); kbPanel();
+}
+function kbRowsBars(){ const out = []; CIF.rows.forEach((r,i)=>{ if(r.k === 'row' && r.typed){ let n = 0; try{ n = rowBarsFull(i).bars.length; }catch(e){} for(let j=0;j<n;j++) out.push([i,j]); } }); return out; }
+function kbMove(dir){
+  const all = kbRowsBars(); let idx = all.findIndex(p=> p[0] === KB.ri && p[1] === KB.k);
+  if(dir < 0){ if(idx > 0) kbSelect(all[idx-1][0], all[idx-1][1]); else toast('Es el primer compás'); return; }
+  if(idx >= 0 && idx < all.length-1){ kbSelect(all[idx+1][0], all[idx+1][1]); return; }
+  // al final: agregar un compás nuevo
+  const f = kbBarsAt(KB.ri); if(!f) return;
+  if(f.bars.length < 4){ f.bars.push(kbEmpty()); putBars(KB.ri, f.bars); snap(); cifSave(); renderRowAt(KB.ri); kbSelect(KB.ri, f.bars.length-1); return; }
+  kbNewLineAfter(KB.ri, []);
+}
+function kbNewLineAfter(ri, tail){
+  CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], 240) });
+  putBars(ri+1, tail.length ? tail : [kbEmpty()]);
+  snap(); cifSave(); renderAll(); kbSelect(ri+1, 0);
+}
+/* empezar línea nueva: lo que sigue desde el compás k pasa a una línea nueva, al principio */
+function cifBreakLine(ri, k, quiet){
+  const f = kbBarsAt(ri); if(!f) return false;
+  if(k <= 0){ if(!quiet) toast('Ese compás ya está al principio de la línea'); return false; }
+  const head = f.bars.slice(0, k), tail = f.bars.slice(k);
+  putBars(ri, head);
+  CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], 240) });
+  putBars(ri+1, tail);
+  snap(); cifSave(); renderAll(); return true;
+}
+window.__cifBreakLine = cifBreakLine;
+function kbLine(){
+  const f = kbBarsAt(KB.ri); if(!f) return; const b = f.bars[KB.k];
+  const empty = b && !b.items.length;
+  if(empty && KB.k > 0){ cifBreakLine(KB.ri, KB.k, true); kbSelect(KB.ri+1, 0); return; }
+  const tail = f.bars.slice(KB.k+1);
+  if(tail.length){ putBars(KB.ri, f.bars.slice(0, KB.k+1)); }
+  kbNewLineAfter(KB.ri, tail);
+}
+function kbSection(){
+  const f = kbBarsAt(KB.ri); if(!f || !f.bars[KB.k]) return; const b = f.bars[KB.k];
+  openSecForm(b.sec || { label:nextSecLabel(), name:'', ts:'', rep:0 }, v=>{
+    const g = kbBarsAt(KB.ri); g.bars[KB.k].sec = v;
+    if(KB.k > 0){
+      confirmSheet('¿Empezar en línea nueva?', 'La sección arranca a mitad de línea. ¿La paso al principio de una línea nueva?', ()=>{ putBars(KB.ri, g.bars); cifBreakLine(KB.ri, KB.k, true); kbSelect(KB.ri+1, 0); }, 'Sí, línea nueva');
+      putBars(KB.ri, g.bars); snap(); cifSave(); renderAll(); kbDrawSel(); return;
+    }
+    putBars(KB.ri, g.bars); snap(); cifSave(); renderAll(); kbDrawSel();
+  }, b.sec ? ()=>{ const g = kbBarsAt(KB.ri); g.bars[KB.k].sec = null; putBars(KB.ri, g.bars); snap(); cifSave(); renderAll(); kbDrawSel(); } : null);
+}
+function kbInsert(v){
+  if(v === '@sec'){ kbSection(); return; }
+  if(v === '@bar'){ kbMove(1); return; }
+  if(v === '@line'){ kbLine(); return; }
+  if(!kbBarsAt(KB.ri) || KB.k < 0){ toast('Tocá un compás de la hoja primero'); return; }
+  const isRoot = /^[A-G]$/.test(v), isSym = (v === '%' || v === 'N.C.');
+  let t = KB.text;
+  if(isSym){ t = v; }
+  else if(isRoot){ if(t && !/[\s\/]$/.test(t)) t += ' '; t += v; }
+  else { if(/^(%|N\.C\.)$/.test(t.trim())) t = ''; t += v; }
+  KB.text = t; kbApply();
+}
+function kbSpace(){ if(KB.text && !/\s$/.test(KB.text)){ KB.text += ' '; kbPanel(); } }
+function kbBack(){
+  if(KB.text){ KB.text = KB.text.replace(/\s+$/,'').slice(0, -1); kbApply(); }
+  else { const f = kbBarsAt(KB.ri); if(f && f.bars[KB.k] && f.bars[KB.k].items.length){ KB.text = ''; kbApply(); } }
+}
+function kbOn(on){
+  KB.on = !!on; $('cifScreen').classList.toggle('kb-on', KB.on);
+  if(KB.on){
+    if(PLAYER) cifPlayerMode(false);
+    if(KB.ri < 0 || !CIF.rows[KB.ri]){ const all = kbRowsBars(); const first = all.find(p=>{ try{ return !rowBarsFull(p[0]).bars[p[1]].items.length; }catch(e){ return false; } }) || all[0]; if(first) kbSelect(first[0], first[1]); else { const ri = CIF.rows.findIndex(r=>r.k === 'row'); if(ri >= 0) kbSelect(ri, 0); } }
+    else kbSelect(KB.ri, KB.k);
+  } else { document.querySelectorAll('.cif-kbsel').forEach(e=>e.remove()); }
+  kbPanel();
+}
+window.__cifKb = kbOn;
+$('cifKbKeys').addEventListener('click', e=>{ const b = e.target.closest('[data-kk]'); if(b) kbInsert(b.dataset.kk); });
+$('cifKbTabs').addEventListener('click', e=>{ const t = e.target.closest('[data-kt]'); if(t){ KB.tab = t.dataset.kt; kbPanel(); } });
+$('cifKbCtl').addEventListener('click', e=>{ const b = e.target.closest('[data-kc]'); if(!b) return; const c = b.dataset.kc;
+  if(c === 'prev') kbMove(-1); else if(c === 'next') kbMove(1); else if(c === 'sp') kbSpace(); else if(c === 'line') kbLine(); else if(c === 'del') kbBack(); });
+$('cifKb').addEventListener('mousedown', e=>{ if(e.target.tagName !== 'INPUT') e.preventDefault(); });
+$('cifKbX').addEventListener('click', ()=>kbOn(false));
+$('cifKbNat').addEventListener('click', ()=>{
+  KB.native = !KB.native; const inp = $('cifKbIn'); inp.setAttribute('inputmode', KB.native ? 'text' : 'none'); kbPanel();
+  if(KB.native){ inp.value = KB.text; inp.focus(); } else inp.blur();
+});
+$('cifKbIn').addEventListener('input', e=>{ KB.text = e.target.value.replace(/♯/g,'#').replace(/♭/g,'b'); kbApply(); });
+window.__kbTap = function(ri, px){   // llamado al tocar la hoja con el teclado abierto
+  if(!KB.on) return false;
+  kbEnsure(ri); const f = kbBarsAt(ri); if(!f || !f.bars.length) return false;
+  let k = f.ivs.findIndex(iv=> px >= iv.x0 && px < iv.x1);
+  if(k < 0){ const last = f.ivs[f.ivs.length-1]; if(px >= last.x1 && f.bars.length < 4){ f.bars.push(kbEmpty()); putBars(ri, f.bars); renderRowAt(ri); k = f.bars.length-1; } else k = px < f.ivs[0].x0 ? 0 : f.bars.length-1; }
+  kbSelect(ri, k, true); return true;
+};
+$('btnCifKb').addEventListener('click', ()=>kbOn(!KB.on));
 $('btnCifKeys').addEventListener('click', ()=>{ cifSave(); closeCif(); showChartFreeMode(); });
 $('btnCifPlay').addEventListener('click', ()=>{ window.__cifOnly = null; cifSave(); const b = document.getElementById('btnChartPlay'); b.click(); });
 /* ---- pasar a la tabla: la tinta reconocida se reemplaza por acordes grandes en la misma hoja ---- */
