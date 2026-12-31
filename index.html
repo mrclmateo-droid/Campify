@@ -1788,6 +1788,7 @@ body.stage-mode .present-play{display:none !important;}
     <button class="btn" id="lvExit" title="Salir del modo vivo">✕</button>
     <button class="btn" id="lvPrev">◀ Anterior</button>
     <div id="lvInfo"><div id="lvTitle"></div><div id="lvSub"></div></div>
+    <button class="btn" id="lvCols" title="Tamaño: cuántas columnas por hoja (Auto = ancho completo)">▦ Auto</button>
     <button class="btn" id="lvPgUp" title="Página anterior">▲</button>
     <button class="btn" id="lvPgDn" title="Página siguiente">▼</button>
     <button class="btn primary" id="lvNext">Siguiente ▶</button>
@@ -13193,7 +13194,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v141';
+const CIF_VER = 'v142';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13829,9 +13830,13 @@ function liveLayout(){
   pg.style.zoom = 1; w.scrollLeft = 0; w.scrollTop = 0;
   Object.assign(pg.style, { padding:'0', width:P + 'px', height:H + 'px', marginLeft:'10px', columnFill:'auto', columnGap:gap + 'px', overflow:'visible' });
   const count = n=>{ pg.style.columnCount = n; const cw = (P - (n-1)*gap) / n; return Math.max(1, Math.round((pg.scrollWidth + gap) / (cw + gap))); };
-  let n = 1, tot = count(1);
-  while(tot > n && n < 3){ n++; tot = count(n); }
-  if(tot > n){ n = (w.clientWidth >= 900) ? 2 : 1; tot = count(n); }
+  const mode = (state.settings && state.settings.liveCols) | 0;   // 0 = auto, 1..3 = columnas fijas
+  let n, tot;
+  if(mode){ n = mode; tot = count(n); }
+  else { n = 1; tot = count(1); if(tot > 4){ n = 2; tot = count(2); if(Math.ceil(tot/2) > 3){ n = 3; tot = count(3); } } }   // auto: ancho completo y se pasa de hoja (hasta 4 hojas); si es muy larga, 2 o 3 columnas
+  pg.style.columnFill = (n > 1 && tot <= n) ? 'balance' : 'auto';
+  if(n > 1 && tot <= n) tot = count(n);
+  { const lc = $('lvCols'); if(lc) lc.textContent = mode ? ('▦ ' + mode + (mode === 1 ? ' col' : ' cols')) : '▦ Auto'; }
   LIVE.cols = n; LIVE.pages = Math.max(1, Math.ceil(tot / n)); LIVE.p = Math.min(LIVE.p, LIVE.pages - 1); LIVE.step = P + gap;
   liveShowPage(false);
 }
@@ -13869,6 +13874,7 @@ function liveExit(){
   $('btnCloseCif').click();
 }
 $('lvExit').addEventListener('click', liveExit);
+$('lvCols').addEventListener('click', ()=>{ state.settings = state.settings || {}; state.settings.liveCols = ((state.settings.liveCols|0) + 1) % 4; saveState(); LIVE.p = 0; liveLayout(); toast(state.settings.liveCols ? state.settings.liveCols + (state.settings.liveCols === 1 ? ' columna (ancho completo)' : ' columnas') : 'Auto: ancho completo'); });
 $('lvPrev').addEventListener('click', ()=>liveSong(-1)); $('lvNext').addEventListener('click', ()=>liveSong(1));
 $('lvPgUp').addEventListener('click', ()=>livePage(-1)); $('lvPgDn').addEventListener('click', ()=>livePage(1));
 window.addEventListener('resize', ()=>{ if(LIVE.on) setTimeout(liveLayout, 150); });
