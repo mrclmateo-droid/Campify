@@ -13138,7 +13138,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v135';
+const CIF_VER = 'v136';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13458,8 +13458,9 @@ function kbPanel(){
   const keys = KB_KEYS[KB.tab] || [];
   $('cifKbKeys').innerHTML = keys.map(k=>`<button type="button" class="btn" data-kk="${k[1]}">${k[0]}</button>`).join('');
   document.querySelectorAll('#cifKbTabs [data-kt]').forEach(t=> t.classList.toggle('primary', t.dataset.kt === KB.tab));
-  $('cifKbS').textContent = '┃ Inicio: ' + (b && (b.n0||1) > 1 ? 'doble' : 'simple');
-  $('cifKbE').textContent = 'Final ┃: ' + (b && (b.n1||1) > 1 ? 'doble' + (b.rc1 >= 2 ? ' ×' + b.rc1 : '') : 'simple');
+  { const bs = f ? f.bars : [], pv = bs[KB.k-1], nx = bs[KB.k+1], st = b ? Math.max(b.n0||1, pv ? (pv.n1||1) : 1) : 1, en = b ? Math.max(b.n1||1, nx ? (nx.n0||1) : 1) : 1;
+    $('cifKbS').textContent = '┃ Inicio: ' + (st > 1 ? 'doble' : 'simple');
+    $('cifKbE').textContent = 'Final ┃: ' + (en > 1 ? 'doble' + (b && b.rc1 >= 2 ? ' ×' + b.rc1 : '') : 'simple'); }
   $('cifKbSub').textContent = KB.tot === KB.base ? '♩ Pulsos' : (KB.tot === (KB.q && KB.q.eighthSlots) ? '♪ Corcheas' : '♬ Semicorcheas');
   $('cifKbNat').textContent = KB.native ? '🎹 Acordes' : 'ABC ⌨️';
 }
@@ -13525,11 +13526,16 @@ function kbSection(){
 }
 function kbBarEdit(fn){
   const f = kbBarsAt(KB.ri); if(!f || !f.bars[KB.k]){ toast('Tocá un compás de la hoja primero'); return; }
-  fn(f.bars[KB.k]); putBars(KB.ri, f.bars); snap(); cifSave(); renderRowAt(KB.ri); updateInfo(); kbDrawSel(); kbPanel();
+  window.__kbB = f.bars; fn(f.bars[KB.k]); putBars(KB.ri, f.bars); snap(); cifSave(); renderRowAt(KB.ri); updateInfo(); kbDrawSel(); kbPanel();
 }
-function kbBarLine(){ kbBarEdit(b=>{ if((b.n1||1) > 1){ b.n1 = 1; b.rc1 = 0; } else { b.n1 = 2; b.rc1 = 0; } }); }
-function kbBarStart(){ kbBarEdit(b=>{ b.n0 = (b.n0||1) > 1 ? 1 : 2; }); }
-function kbRepeat(){ kbBarEdit(b=>{ if((b.n1||1) < 2 || !(b.rc1 >= 2)){ b.n1 = 2; b.rc1 = 2; } else if(b.rc1 < 5){ b.rc1++; } else { b.n1 = 1; b.rc1 = 0; } }); }
+function kbSetLine(bars, idx, n, rc){   // la raya entre el compás idx-1 y el idx es una sola: se cambian los dos lados
+  const L = bars[idx-1], R = bars[idx];
+  if(L){ L.n1 = n; L.rc1 = n > 1 ? (rc||0) : 0; }
+  if(R){ R.n0 = n; }
+}
+function kbBarLine(){ kbBarEdit(b=>{ const bs = window.__kbB, idx = KB.k+1, cur = Math.max(b.n1||1, (bs[idx] && bs[idx].n0)||1); kbSetLine(bs, idx, cur > 1 ? 1 : 2, 0); }); }
+function kbBarStart(){ kbBarEdit(b=>{ const idx = KB.k, bs = window.__kbB, cur = Math.max(b.n0||1, (bs[idx-1] && bs[idx-1].n1)||1); kbSetLine(bs, idx, cur > 1 ? 1 : 2, 0); }); }
+function kbRepeat(){ kbBarEdit(b=>{ const bs = window.__kbB, idx = KB.k+1; if((b.n1||1) < 2 || !(b.rc1 >= 2)) kbSetLine(bs, idx, 2, 2); else if(b.rc1 < 5) kbSetLine(bs, idx, 2, b.rc1+1); else kbSetLine(bs, idx, 1, 0); }); }
 function kbSlotMove(dir){
   const ns = KB.slot + dir;
   if(ns >= 0 && ns < KB.tot){ KB.slot = ns; kbDrawSel(); kbPanel(); return; }
