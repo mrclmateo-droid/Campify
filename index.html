@@ -7850,6 +7850,7 @@ function irealSectionToString(section, sectionIdx, extra){
 function songToIrealUrl(song){
   const title = (song.title || 'Sin título').replace(/=/g, '');
   let composer = (song.artist || '').replace(/=/g, ''); { const w = composer.trim().split(/\s+/); if(w.length === 2 && !/[(),&]/.test(composer)) composer = w[1] + ' ' + w[0]; }   // iReal guarda "Apellido Nombre"
+  if(!composer.trim()) composer = 'Unknown';   // con el autor vacío quedaba "===" junto al título y iReal Pro lo toma como separador de canciones (rechaza el archivo)
   const style = 'Pop'; // we don't track a style field; a reasonable, harmless default
   const key = irealConvertKey(song.key);
   const sections = (song.chordChart && song.chordChart.sections) || [];
@@ -13194,7 +13195,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v142';
+const CIF_VER = 'v143';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
