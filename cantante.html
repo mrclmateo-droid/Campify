@@ -84,16 +84,23 @@ body.light .row{border-color:#ddd8cd;}
   function store(){ try{ localStorage.setItem(KEY, JSON.stringify(data)); return true; }catch(e){ return false; } }
   function restore(){ try{ var s = localStorage.getItem(KEY); if(s){ var d = JSON.parse(s); if(d && d.songs) data = d; } }catch(e){} try{ if(localStorage.getItem('cantante.light') === '1') document.body.className = 'light'; }catch(e){} }
 
-  function importBackup(obj){
+  function importBackup(obj, replaceAll){
     var songs = [], src = (obj && obj.songs) || (obj && obj.state && obj.state.songs) || [];
     for(var i=0;i<src.length;i++){ var s = src[i]; if(!s.lyrics || !String(s.lyrics).replace(/\s+/g,'')) continue;
       songs.push({ id:s.id, title:s.title || '', artist:s.artist || '', key:s.key || '', lyrics:s.lyrics, ann:(s.singerAnnotations instanceof Array) ? s.singerAnnotations : [], sym:(s.singerSymbols instanceof Array) ? s.singerSymbols : [] }); }
     var tls = (obj && obj.tracklists) || (obj && obj.state && obj.state.tracklists) || [], out = [];
     for(var j=0;j<tls.length;j++) out.push({ id:tls[j].id, name:tls[j].name || '', songIds:tls[j].songIds || [] });
     if(!songs.length){ toast('El archivo no trae canciones con letra'); return false; }
-    data = { songs: songs, tracklists: out, at: new Date().getTime() };
+    var nNew = 0, nUpd = 0;
+    if(replaceAll || !data.songs.length){ data = { songs: songs, tracklists: out, at: new Date().getTime() }; nNew = songs.length; }
+    else {   // sumar a lo que ya hay: mismas canciones (por id) se actualizan, las nuevas se agregan
+      var k, idx;
+      for(k=0;k<songs.length;k++){ idx = -1; for(var q=0;q<data.songs.length;q++){ if(data.songs[q].id === songs[k].id){ idx = q; break; } } if(idx > -1){ data.songs[idx] = songs[k]; nUpd++; } else { data.songs.push(songs[k]); nNew++; } }
+      for(k=0;k<out.length;k++){ idx = -1; for(var r=0;r<data.tracklists.length;r++){ if(data.tracklists[r].id === out[k].id){ idx = r; break; } } if(idx > -1) data.tracklists[idx] = out[k]; else data.tracklists.push(out[k]); }
+      data.at = new Date().getTime();
+    }
     if(!store()) toast('Cargué los datos, pero no se pudieron guardar en este iPad (poco espacio)');
-    else toast(songs.length + ' canciones con letra cargadas');
+    else toast(nNew + ' nuevas' + (nUpd ? ', ' + nUpd + ' actualizadas' : '') + (replaceAll ? ' (reemplacé lo anterior)' : ''));
     return true;
   }
 
@@ -114,7 +121,7 @@ body.light .row{border-color:#ddd8cd;}
   function renderList(){
     renderChips();
     var L = visibleSongs(), h = '';
-    if(!data.songs.length){ $('list').innerHTML = '<div id="empty">Todavía no hay canciones.<br>Tocá <b>Cargar datos</b> y elegí la copia de seguridad que exportás desde CRO-Chords (Ajustes → Exportar biblioteca).</div>'; return; }
+    if(!data.songs.length){ $('list').innerHTML = '<div id="empty">Todavía no hay canciones.<br>Tocá <b>Cargar datos</b> y elegí el archivo que exportás desde CRO-Chords (Ajustes → Exportar para iPad viejo).</div>'; return; }
     if(!L.length){ $('list').innerHTML = '<div id="empty">No hay canciones para mostrar.</div>'; return; }
     for(var i=0;i<L.length;i++){ var s = L[i], has = (s.ann && s.ann.length) || (s.sym && s.sym.length); h += '<div class="row" data-i="' + i + '">' + (has ? '<span class="ann">✎ anotada</span>' : '') + esc(s.title) + '<small>' + esc(s.artist) + (s.key ? ' · ' + esc(s.key) : '') + '</small></div>'; }
     $('list').innerHTML = h; cur.ids = []; for(var j=0;j<L.length;j++) cur.ids.push(L[j].id);
@@ -169,14 +176,15 @@ body.light .row{border-color:#ddd8cd;}
     var l = $('load'); l.className = '';
     l.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; z-index:8; overflow:auto; background:' + (document.body.className === 'light' ? '#f3f1ec' : '#101114') + ';';
     l.innerHTML = '<h2 style="margin-top:6px;">Cargar datos</h2>' +
-      '<p style="line-height:1.5;">1) En CRO-Chords (tu iPad nuevo): <b>Ajustes → Exportar biblioteca</b> (baja un archivo .json).<br>2) Pasalo a este iPad (AirDrop no existe en iOS 10: usá iCloud Drive, mail o la nube que tengas).<br>3) Elegilo acá:</p>' +
-      '<p><input type="file" id="fileIn" accept=".json,application/json"></p>' +
+      '<p style="line-height:1.5;">1) En CRO-Chords (tu iPad nuevo): <b>Ajustes → Exportar para iPad viejo</b> (o el botón 📤 en una tracklist / en canciones elegidas). Baja un archivo .json.<br>2) Pasalo a este iPad (AirDrop no existe en iOS 10: usá iCloud Drive, mail o la nube que tengas).<br>3) Elegilo acá:</p>' +
+      '<p><label><input type="checkbox" id="repl"> Reemplazar todo lo que ya tengo (si no, se suma)</label></p><p><input type="file" id="fileIn" accept=".json,application/json"></p>' +
       '<p style="line-height:1.5;">O pegá una dirección (URL) directa al archivo:</p><p><input id="urlIn" type="url" placeholder="https://…" style="width:100%; padding:12px; font-size:16px; border-radius:10px; border:1px solid #3a3d45; background:#1a1c21; color:inherit;"> <button id="urlGo" style="margin-top:8px;">Descargar</button></p>' +
       '<p style="line-height:1.5;">O pegá el contenido del archivo:</p><textarea id="txtIn" placeholder="{ &quot;songs&quot;: [ … ] }"></textarea><p><button id="txtGo">Usar este texto</button></p>' +
-      '<p><button id="loadX">Cerrar</button></p>';
+      '<p><button id="loadX">Cerrar</button> <button id="wipe" style="margin-left:12px;">Borrar todo</button></p>';
     $('loadX').onclick = function(){ l.className = 'hidden'; };
+    $('wipe').onclick = function(){ if(confirm('¿Borrar todas las canciones guardadas en este iPad?')){ data = { songs: [], tracklists: [] }; store(); cur.list = 'all'; l.className = 'hidden'; renderList(); } };
     function done(ok){ if(ok){ l.className = 'hidden'; cur.list = 'all'; renderList(); } }
-    function fromText(t){ try{ done(importBackup(JSON.parse(t))); }catch(e){ toast('No pude leer ese archivo (¿es la copia de seguridad en .json?)'); } }
+    function fromText(t){ try{ done(importBackup(JSON.parse(t), $('repl').checked)); }catch(e){ toast('No pude leer ese archivo (¿es la copia de seguridad en .json?)'); } }
     $('fileIn').onchange = function(){ var f = this.files && this.files[0]; if(!f) return; var r = new FileReader(); r.onload = function(){ fromText(r.result); }; r.onerror = function(){ toast('No pude abrir el archivo'); }; r.readAsText(f); };
     $('txtGo').onclick = function(){ fromText($('txtIn').value); };
     $('urlGo').onclick = function(){ var u = $('urlIn').value; if(!u) return; var x = new XMLHttpRequest(); x.open('GET', u, true); x.onload = function(){ if(x.status >= 200 && x.status < 300) fromText(x.responseText); else toast('No se pudo descargar (' + x.status + ')'); }; x.onerror = function(){ toast('No se pudo descargar (la dirección debe permitir acceso desde otro sitio)'); }; x.send(); };

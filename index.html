@@ -1087,7 +1087,7 @@ body.stage-mode .present-play{display:none !important;}
       <span>CRO-Chords</span>
     </div>
     <!-- ============ LIBRARY ============ -->
-    <div id="libSelBar" class="hidden"><span id="libSelCount">0 elegidas</span><span style="flex:1"></span><button class="btn small" id="libSelAll">Todas</button><button class="btn small primary" id="libSelGo">Pasar a tracklist</button><button class="btn small ghost" id="libSelCancel">Cancelar</button></div>
+    <div id="libSelBar" class="hidden"><span id="libSelCount">0 elegidas</span><span style="flex:1"></span><button class="btn small" id="libSelAll">Todas</button><button class="btn small" id="libSelCantante" title="Exportar las elegidas para el modo cantante del iPad viejo">📤 iPad viejo</button><button class="btn small primary" id="libSelGo">Pasar a tracklist</button><button class="btn small ghost" id="libSelCancel">Cancelar</button></div>
     <section id="view-library" class="view">
       <div class="view-header">
         <div>
@@ -1180,6 +1180,7 @@ body.stage-mode .present-play{display:none !important;}
         <div class="row" style="margin-bottom:14px;">
           <button class="btn" id="btnTlAddSongs"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Agregar canciones</button>
           <button class="btn primary" id="btnTlPlay"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8V4z"/></svg> Reproducir</button>
+          <button class="btn" id="btnTlCantante" title="Exportar esta lista (letras y anotaciones) para el modo cantante del iPad viejo">📤 Para iPad viejo</button>
           <button class="btn primary" id="btnTlLive" title="Modo vivo: hojas de la lista para tocar en el escenario">🎤 VIVO</button>
           <button class="btn" id="btnTlLyrics" title="Pegar las letras de las canciones que no tienen">📝 Cargar letras</button>
           <button class="btn" id="btnTlExportPdfs" title="Descargar las canciones de esta lista como PDF" style="display:none;">PDFs de la lista</button>
@@ -1390,6 +1391,10 @@ body.stage-mode .present-play{display:none !important;}
         <div class="settings-row">
           <div><div class="label">Exportar biblioteca</div><div class="desc" id="backupDesc">Descarga canciones, tracklists, tu letra y ajustes en JSON</div></div>
           <button class="btn small" id="btnExport">Exportar</button>
+        </div>
+        <div class="settings-row">
+          <div><div class="label">Exportar para iPad viejo (modo cantante)</div><div class="desc">Solo letras y tus anotaciones, para la página cantante.html. Podés elegir tracklists.</div></div>
+          <button class="btn small" id="btnExportCantante">Exportar</button>
         </div>
         <div class="settings-row">
           <div><div class="label">Exportar canciones específicas</div><div class="desc">Elegí solo algunas, en vez de toda la biblioteca</div></div>
@@ -3190,6 +3195,7 @@ function libSelOff(){ libSel.on = false; libSel.ids.clear(); libSelUpdate(); ren
 document.getElementById('btnLibSelect').addEventListener('click', ()=>{ if(libSel.on){ libSelOff(); } else { libSel.on = true; libSelUpdate(); renderLibrary(); toast('Tocá las canciones que querés pasar a una tracklist'); } });
 document.getElementById('libSelCancel').addEventListener('click', libSelOff);
 document.getElementById('libSelAll').addEventListener('click', ()=>{ const l = filteredSongs(); const all = l.every(x=>libSel.ids.has(x.id)); l.forEach(x=>{ if(all) libSel.ids.delete(x.id); else libSel.ids.add(x.id); }); renderLibrary(); libSelUpdate(); });
+document.getElementById('libSelCantante').addEventListener('click', ()=>{ const ids = state.songs.filter(x=>libSel.ids.has(x.id)).map(x=>x.id); if(!ids.length){ toast('Primero elegí al menos una canción'); return; } cantanteExport(ids, [], ids.length === 1 ? (state.songs.find(x=>x.id === ids[0]) || {}).title : 'seleccion'); });
 document.getElementById('libSelGo').addEventListener('click', ()=>{
   const ids = state.songs.filter(x=>libSel.ids.has(x.id)).map(x=>x.id);   // en el orden de la biblioteca
   if(!ids.length){ toast('Primero elegí al menos una canción'); return; }
@@ -6700,6 +6706,7 @@ function openLyricsPaster(songId, opts){
   });
 }
 window.__lyrPaste = (id)=>openLyricsPaster(id);
+document.getElementById('btnTlCantante').addEventListener('click', ()=>{ const tl = state.tracklists.find(t=>t.id === ui.activeTracklistId); if(!tl){ return; } cantanteExport(tl.songIds.slice(), [tl], tl.name); });
 document.getElementById('btnTlLive').addEventListener('click', ()=>{
   const tl = state.tracklists.find(t=>t.id === ui.activeTracklistId);
   if(!tl || !tl.songIds.length){ toast('Agregá canciones primero'); return; }
@@ -7409,6 +7416,39 @@ async function shareOrDownloadJson(dataObj, filename){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url), 2000);
 }
+/* ---- exportar para la versión "solo cantante" del iPad viejo (cantante.html) ---- */
+function cantantePayload(songIds, tls){
+  const seen = new Set(), songs = [];
+  songIds.forEach(id=>{ if(seen.has(id)) return; seen.add(id); const x = state.songs.find(q=>q.id === id); if(x && songHasLyrics(x)) songs.push({ id:x.id, title:x.title, artist:x.artist, key:x.key, lyrics:x.lyrics, singerAnnotations:x.singerAnnotations || [], singerSymbols:x.singerSymbols || [] }); });
+  const ok = new Set(songs.map(q=>q.id));
+  return { app:'cro-chords-cantante', exportedAt:new Date().toISOString(), songs, tracklists:(tls || []).map(t=>({ id:t.id, name:t.name, songIds:t.songIds.filter(id=>ok.has(id)) })).filter(t=>t.songIds.length) };
+}
+async function cantanteExport(songIds, tls, label){
+  const p = cantantePayload(songIds, tls);
+  if(!p.songs.length){ toast('Esas canciones no tienen letra: no hay nada que exportar'); return; }
+  const safe = (label || 'canciones').replace(/[^\w\-áéíóúñÁÉÍÓÚÑ ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 40) || 'canciones';
+  await shareOrDownloadJson(p, 'cantante-' + safe + '.json');
+  toast(p.songs.length + (p.songs.length === 1 ? ' canción exportada' : ' canciones exportadas') + ' para modo cantante');
+}
+window.__cantanteExport = cantanteExport;
+function openCantanteExportSheet(){
+  const withLy = state.songs.filter(songHasLyrics).length;
+  openSheetHtml(`<h2>Exportar para el iPad viejo (modo cantante)</h2>
+    <div class="hint">Elegí qué mandar. Solo viajan canciones con letra, con tus anotaciones. Después abrilo en la página <b>cantante.html</b> del iPad viejo → Cargar datos.</div>
+    <label class="picker-row" style="gap:10px;"><input type="checkbox" id="cxAll" checked> <div><div style="font-weight:650;">Toda la biblioteca</div><div class="sub">${withLy} canciones con letra y todas las tracklists</div></div></label>
+    <div id="cxTls" style="margin-top:6px;">${state.tracklists.map(t=>`<label class="picker-row" style="gap:10px;"><input type="checkbox" class="cxTl" data-id="${t.id}" disabled> <div><div style="font-weight:650;">${escapeHtml(t.name)}</div><div class="sub">${t.songIds.filter(id=>{ const x = state.songs.find(q=>q.id === id); return x && songHasLyrics(x); }).length} con letra</div></div></label>`).join('') || '<div class="hint">No hay tracklists.</div>'}</div>
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button><button class="btn primary" id="cxGo" style="flex:1;">Exportar</button></div>`);
+  document.getElementById('sheetCancel').addEventListener('click', closeSheet);
+  const all = document.getElementById('cxAll');
+  all.addEventListener('change', ()=>{ document.querySelectorAll('.cxTl').forEach(c=>{ c.disabled = all.checked; if(all.checked) c.checked = false; }); });
+  document.getElementById('cxGo').addEventListener('click', async ()=>{
+    if(all.checked){ closeSheet(); await cantanteExport(state.songs.map(x=>x.id), state.tracklists, 'biblioteca'); return; }
+    const sel = [...document.querySelectorAll('.cxTl')].filter(c=>c.checked).map(c=>state.tracklists.find(t=>t.id === c.dataset.id)).filter(Boolean);
+    if(!sel.length){ toast('Elegí al menos una tracklist (o toda la biblioteca)'); return; }
+    closeSheet(); await cantanteExport([].concat(...sel.map(t=>t.songIds)), sel, sel.length === 1 ? sel[0].name : 'tracklists');
+  });
+}
+document.getElementById('btnExportCantante').addEventListener('click', openCantanteExportSheet);
 document.getElementById('btnExport').addEventListener('click', async ()=>{
   const filename = 'cancionero-backup-' + new Date().toISOString().slice(0,10) + '.json';
   await shareOrDownloadJson({songs:state.songs, tracklists:state.tracklists, settings:state.settings, tpl: (window.__tplApi ? window.__tplApi.get() : {}), app:'cro-chords', exportedAt:new Date().toISOString()}, filename);
@@ -13204,7 +13244,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v146';
+const CIF_VER = 'v147';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
