@@ -1778,7 +1778,7 @@ body.stage-mode .present-play{display:none !important;}
   <div id="cifPageWrap"><div id="cifHead"><div id="cifSong"></div><div id="cifMeta"></div></div><div id="cifPage"></div><div id="cifAddRow"><button class="btn" id="btnCifLine">＋ Línea</button><button class="btn" id="btnCifSec">＋ Sección</button></div><div id="cifFoot">Cifrado · <span id="cifInfo"></span> <span id="cifVer"></span></div></div>
   <div id="cifKb">
     <div id="cifKbTop"><span id="cifKbPos"></span><span id="cifKbTxt"></span><span style="flex:1"></span><button type="button" class="btn small" id="cifKbNat" title="Teclado normal del iPad">ABC ⌨️</button><button type="button" class="btn small" id="cifKbX" title="Cerrar el teclado">✕</button></div>
-    <div id="cifKbTabs"><button type="button" class="btn small primary" data-kt="n">Acorde</button><button type="button" class="btn small" data-kt="q">Calidad</button><button type="button" class="btn small" data-kt="e">Extensión</button><button type="button" class="btn small" data-kt="s">Símbolos</button></div>
+    <div id="cifKbTabs"><button type="button" class="btn small primary" data-kt="n">Acorde</button><button type="button" class="btn small" data-kt="q">Calidad</button><button type="button" class="btn small" data-kt="e">Extensión</button><button type="button" class="btn small" data-kt="s">Símbolos</button><button type="button" class="btn small" data-kt="x">Editar</button></div>
     <div id="cifKbKeys"></div>
     <div id="cifKbCtl"><button type="button" class="btn" data-kc="prev">◀ Compás</button><button type="button" class="btn" data-kc="sp">Pulso ▶</button><button type="button" class="btn" data-kc="next">Compás ▶</button><button type="button" class="btn" data-kc="line">↵ Línea nueva</button><button type="button" class="btn" data-kc="rs" id="cifKbS">┃ Inicio</button><button type="button" class="btn" data-kc="re" id="cifKbE">Final ┃</button><button type="button" class="btn" data-kc="sub" id="cifKbSub">♩ Pulsos</button><button type="button" class="btn" data-kc="del">⌫</button></div>
     <input type="text" id="cifKbIn" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" style="position:absolute; left:-9999px; width:1px; opacity:0;">
@@ -13138,7 +13138,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v137';
+const CIF_VER = 'v138';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13411,7 +13411,8 @@ const KB_KEYS = {
   n:[['C','C'],['D','D'],['E','E'],['F','F'],['G','G'],['A','A'],['B','B'],['♯','#'],['♭','b'],['/','/'],['m','m'],['7','7'],['maj7','maj7']],
   q:[['m','m'],['7','7'],['maj7','maj7'],['m7','m7'],['6','6'],['5','5'],['dim','dim'],['aug','aug'],['sus2','sus2'],['sus4','sus4'],['ø','m7b5'],['°7','dim7']],
   e:[['9','9'],['11','11'],['13','13'],['add9','add9'],['♭5','b5'],['♯5','#5'],['♭9','b9'],['♯9','#9'],['♯11','#11'],['♭13','b13'],['(','('],[')',')']],
-  s:[['N.C.','N.C.'],['%','%'],['§ Sección','@sec'],['+ Compás','@bar'],['↵ Línea nueva','@line'],['🔁 Repetir ×N','@rep'],['⌦ Borrar raya final','@delend'],['⌫ Borrar raya inicial','@delstart'],['🗑 Borrar compás','@delbar']]
+  s:[['N.C.','N.C.'],['%','%'],['§ Sección','@sec'],['+ Compás','@bar'],['↵ Línea nueva','@line'],['🔁 Repetir ×N','@rep']],
+  x:[['📋 Copiar compás','@cp1'],['📋 Copiar línea','@cpl'],['✂ Cortar compás','@cut'],['📥 Pegar después','@pasteA'],['📥 Pegar antes','@pasteB'],['🗑 Borrar compás','@delbar'],['⌦ Borrar raya final','@delend'],['⌫ Borrar raya inicial','@delstart']]
 };
 const kbEmpty = ()=>({ items:[], blank:true, n0:1, n1:1, rc1:0 });
 const kbTokOk = t=> t === '%' || t === 'N.C.' || cifChordOk(t);
@@ -13549,12 +13550,36 @@ function kbMergeAt(k0){   // borra la raya entre el compás k0 y el siguiente: q
   b.n1 = nx.n1; b.rc1 = nx.rc1; if(!b.end && nx.end) b.end = nx.end; if(!b.jmp && nx.jmp) b.jmp = nx.jmp; if(!b.sec && nx.sec) b.sec = nx.sec;
   bars.splice(k0+1, 1); putBars(KB.ri, bars); snap(); cifSave(); renderAll(); kbSelect(KB.ri, k0, true); toast('Raya borrada: compases unidos');
 }
-function kbDelBar(){
+function kbReflow(r0){
+  let r = Math.max(0, r0); if(!kbBarsAt(r)) r++;
+  for(let g=0; g<300; g++){
+    const A = kbBarsAt(r), nx = CIF.rows[r+1]; if(!A || !nx || nx.k !== 'row' || !nx.typed || nx.s.length) break;
+    const B = kbBarsAt(r+1); if(!B || !B.bars.length || B.bars[0].sec) break;
+    if(A.bars.length >= 4) break;
+    while(A.bars.length < 4 && B.bars.length && !B.bars[0].sec) A.bars.push(B.bars.shift());
+    putBars(r, A.bars);
+    if(!B.bars.length) CIF.rows.splice(r+1, 1); else { putBars(r+1, B.bars); r++; }
+  }
+}
+const kbCloneBar = x=>({ items:cloneItems(x.items), blank:x.blank, hold:x.hold, ts:x.ts, n0:1, n1:1, rc1:0 });
+function kbCopy(all){
+  const f = kbBarsAt(KB.ri); if(!f || !f.bars[KB.k]) return;
+  const list = all ? f.bars : [f.bars[KB.k]]; window.__mtClip = list.map(kbCloneBar);
+  toast(list.length === 1 ? 'Compás copiado' : list.length + ' compases copiados'); kbPanel();
+}
+function kbPaste(after){
+  const c = window.__mtClip || []; if(!c.length){ toast('Primero copiá un compás'); return; }
+  const f = kbBarsAt(KB.ri); if(!f || !f.bars[KB.k]) return;
+  const at = after ? KB.k+1 : KB.k; f.bars.splice(at, 0, ...c.map(kbCloneBar));
+  const ri = KB.ri; putBars(ri, f.bars); snap(); cifSave(); renderAll(); kbSelect(ri, at, true); toast('Pegué ' + c.length + (c.length === 1 ? ' compás' : ' compases'));
+}
+function kbCut(){ kbCopy(false); kbDelBar(true); }
+function kbDelBar(cut){
   const f = kbBarsAt(KB.ri), bars = f && f.bars; if(!bars || !bars[KB.k]) return;
   const b = bars[KB.k], nx = bars[KB.k+1];
   if(b.sec && nx && !nx.sec) nx.sec = b.sec;
   if(KB.k > 0){ bars[KB.k-1].n1 = Math.max(bars[KB.k-1].n1||1, b.n1||1); if(b.rc1) bars[KB.k-1].rc1 = b.rc1; }
-  const ri = KB.ri, k = KB.k; bars.splice(k, 1); putBars(ri, bars); snap(); cifSave(); renderAll();
+  const ri = KB.ri, k = KB.k; bars.splice(k, 1); putBars(ri, bars); kbReflow(ri-1); snap(); cifSave(); renderAll();
   const all = kbRowsBars(); if(!all.length){ toast('Compás eliminado'); return; }
   const same = all.find(p=>p[0] === ri && p[1] === Math.min(k, bars.length-1)) || all.filter(p=>p[0] <= ri).pop() || all[0];
   kbSelect(same[0], same[1], true); toast('Compás eliminado');
@@ -13567,6 +13592,11 @@ function kbInsert(v){
   if(v === '@delend'){ kbMergeAt(KB.k); return; }
   if(v === '@delstart'){ kbMergeAt(KB.k-1); return; }
   if(v === '@delbar'){ kbDelBar(); return; }
+  if(v === '@cp1'){ kbCopy(false); return; }
+  if(v === '@cpl'){ kbCopy(true); return; }
+  if(v === '@cut'){ kbCut(); return; }
+  if(v === '@pasteA'){ kbPaste(true); return; }
+  if(v === '@pasteB'){ kbPaste(false); return; }
   if(!kbBarsAt(KB.ri) || KB.k < 0){ toast('Tocá un compás de la hoja primero'); return; }
   const isRoot = /^[A-G]$/.test(v), isSym = (v === '%' || v === 'N.C.');
   let t = KB.slots[KB.slot] || '';
