@@ -558,6 +558,9 @@ body.lib-select #songGrid{padding-bottom:90px;}
 .song-card .artist{font-size:13px; color:var(--text-dim);}
 .song-card .meta{display:flex; gap:8px; margin-top:auto;}
 .song-card-lyr{position:absolute; bottom:8px; right:10px; width:36px; height:34px; border-radius:9px; border:0; background:transparent; font-size:18px; cursor:pointer; opacity:.75;}
+.song-card-live{position:absolute; bottom:8px; right:48px; width:36px; height:34px; border-radius:9px; border:0; background:transparent; font-size:18px; cursor:pointer; opacity:.75;}
+.song-card-live:hover{background:var(--bg-elev-2); opacity:1;}
+body.lib-select .song-card-live{display:none !important;}
 .song-card-lyr:hover{background:var(--bg-elev-2); opacity:1;}
 body.lib-select .song-card-lyr{display:none !important;}
 .song-card-edit{
@@ -1748,6 +1751,7 @@ body.stage-mode .present-play{display:none !important;}
     <span style="flex:1"></span>
     <button class="btn small" id="btnCifPlay">▶</button>
     <button class="btn small" id="btnCifPlayer" title="Vista para tocar: sin edición, con controles grandes">🎼 Tocar</button>
+    <button class="btn small" id="btnCifLive" title="Modo VIVO: la hoja a pantalla completa para tocar en escenario">🎤 VIVO</button>
     <button class="btn small" id="btnCifKb" title="Escribir con un teclado de acordes">⌨️ Teclado</button>
     <button class="btn small" id="btnCifMenuBar" title="Agregar o repetir compases y líneas">Compás ▾</button>
     <button class="btn small" id="btnCifMenuSong" title="Datos, tono, orden">Canción ▾</button>
@@ -3220,6 +3224,7 @@ function renderLibrary(){
       <button class="song-card-delete" data-delete-id="${s.id}" title="Eliminar" aria-label="Eliminar ${escapeHtml(s.title)}">
         <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>
       </button>
+      <button class="song-card-live" data-live-id="${s.id}" title="Modo VIVO" aria-label="Modo VIVO: ${escapeHtml(s.title)}">🎤</button>
       <button class="song-card-lyr" data-lyr-id="${s.id}" title="Buscar y pegar la letra" aria-label="Letra de ${escapeHtml(s.title)}">📝</button>
       <button class="song-card-edit" data-edit-id="${s.id}" title="Editar" aria-label="Editar ${escapeHtml(s.title)}">
         <svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -3246,6 +3251,7 @@ function renderLibrary(){
     card.addEventListener('click', open);
     card.addEventListener('keydown', e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); open(); } });
   });
+  grid.querySelectorAll('.song-card-live').forEach(btn=>{ btn.addEventListener('click', e=>{ e.stopPropagation(); if(!window.__liveStart){ toast('El modo VIVO no está disponible'); return; } window.__cifTl = null; window.__liveStart(null, [btn.dataset.liveId]); }); });
   grid.querySelectorAll('.song-card-lyr').forEach(btn=>{ btn.addEventListener('click', e=>{ e.stopPropagation(); openLyricsPaster(btn.dataset.lyrId, { onEnd:()=>{ try{ renderLibrary(); }catch(_){} } }); }); });
   grid.querySelectorAll('.song-card-edit').forEach(btn=>{
     btn.addEventListener('click', e=>{
@@ -13198,7 +13204,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v145';
+const CIF_VER = 'v146';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13717,6 +13723,15 @@ window.__kbTap = function(ri, px){   // llamado al tocar la hoja con el teclado 
 $('cifKbTxt').addEventListener('click', e=>{ const t = e.target.closest('[data-ks]'); if(t){ KB.slot = +t.dataset.ks; kbDrawSel(); kbPanel(); } });
 $('cifKbIn').addEventListener('input', e=>{ KB.slots[KB.slot] = e.target.value.replace(/♯/g,'#').replace(/♭/g,'b').trim(); kbApply(); });
 $('btnCifKb').addEventListener('click', ()=>kbOn(!KB.on));
+$('btnCifLive').addEventListener('click', ()=>{
+  const sg = cifSongObj(); if(!sg) return;
+  try{ kbOn(false); execPend(); cifSave(); }catch(_){}
+  const tl = window.__cifTl ? state.tracklists.find(t=>t.id === window.__cifTl) : null;
+  let ids = [sg.id], at = 0;
+  if(tl){ ids = tl.songIds.filter(id=>state.songs.some(x=>x.id === id)); at = Math.max(0, ids.indexOf(sg.id)); if(!ids.length){ ids = [sg.id]; at = 0; } }
+  ids = ids.slice(at).concat(ids.slice(0, at));   // empieza por esta canción
+  window.__liveStart(tl ? tl.id : null, ids);
+});
 $('btnCifKeys').addEventListener('click', ()=>{ cifSave(); closeCif(); showChartFreeMode(); });
 $('btnCifPlay').addEventListener('click', ()=>{ window.__cifOnly = null; cifSave(); const b = document.getElementById('btnChartPlay'); b.click(); });
 /* ---- pasar a la tabla: la tinta reconocida se reemplaza por acordes grandes en la misma hoja ---- */
@@ -13881,7 +13896,7 @@ function livePage(d){
 }
 window.__liveStart = (tlId, ids)=>{
   const ok = ids.filter(liveHasChart);
-  if(!ok.length){ toast('Ninguna canción de la lista tiene hoja de acordes'); return; }
+  if(!ok.length){ toast(ids.length === 1 ? 'Esta canción todavía no tiene hoja de acordes' : 'Ninguna canción de la lista tiene hoja de acordes'); return; }
   if(ok.length < ids.length) toast((ids.length - ok.length) + ' canción(es) sin hoja: se saltean');
   LIVE.on = true; LIVE.ids = ok; window.__cifTl = tlId; liveOpen(0, false);
 };
