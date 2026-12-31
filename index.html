@@ -965,6 +965,11 @@ body.stage-mode .present-play{display:none !important;}
 .cif-end.low{top:23%;}
 .cif-end{box-sizing:border-box;}
 .cif-tbar.dbl{width:5px; border-right:2px solid #14161a;}
+.cif-tbar.dbl{border-left-color:#c2410c; border-right-color:#c2410c;} .cif-rc{color:#c2410c !important;} .cif-sec .cif-ts b{color:#c2410c;}
+#printArea .cif-print .cif-tbar.dbl{border-color:#000 !important;} #printArea .cif-print .cif-rc{color:#000 !important;}
+.cif-kbcur{position:absolute; top:22%; bottom:30%; width:3px; background:var(--accent); border-radius:2px; animation:kbblink 1s steps(1) infinite; pointer-events:none;}
+@keyframes kbblink{0%,50%{opacity:1}50.01%,100%{opacity:0}}
+#cifKbTxt::after{content:''; display:inline-block; width:2px; height:1.05em; background:var(--accent); margin-left:3px; vertical-align:-.15em; animation:kbblink 1s steps(1) infinite;}
 #btnCifOk{position:fixed; right:16px; bottom:calc(74px + env(safe-area-inset-bottom)); z-index:60; background:#2f8f4e; color:#fff; border:0; border-radius:34px; padding:12px 24px; font:800 24px/1 system-ui; box-shadow:0 4px 14px rgba(0,0,0,.35); display:flex; flex-direction:column; align-items:center; gap:2px;}
 #btnCifOk small{font:600 11px/1 system-ui; opacity:.9;}
 #btnCifOk:active{transform:scale(.96);}
@@ -1774,7 +1779,7 @@ body.stage-mode .present-play{display:none !important;}
     <div id="cifKbTop"><span id="cifKbPos"></span><span id="cifKbTxt"></span><span style="flex:1"></span><button type="button" class="btn small" id="cifKbNat" title="Teclado normal del iPad">ABC ⌨️</button><button type="button" class="btn small" id="cifKbX" title="Cerrar el teclado">✕</button></div>
     <div id="cifKbTabs"><button type="button" class="btn small primary" data-kt="n">Acorde</button><button type="button" class="btn small" data-kt="q">Calidad</button><button type="button" class="btn small" data-kt="e">Extensión</button><button type="button" class="btn small" data-kt="s">Símbolos</button></div>
     <div id="cifKbKeys"></div>
-    <div id="cifKbCtl"><button type="button" class="btn" data-kc="prev">◀ Compás</button><button type="button" class="btn" data-kc="sp">␣ Otro acorde</button><button type="button" class="btn" data-kc="next">Compás ▶</button><button type="button" class="btn" data-kc="line">↵ Línea nueva</button><button type="button" class="btn" data-kc="del">⌫</button></div>
+    <div id="cifKbCtl"><button type="button" class="btn" data-kc="prev">◀ Compás</button><button type="button" class="btn" data-kc="sp">␣ Otro acorde</button><button type="button" class="btn" data-kc="next">Compás ▶</button><button type="button" class="btn" data-kc="line">↵ Línea nueva</button><button type="button" class="btn" data-kc="bar" id="cifKbBar">┃ Raya simple</button><button type="button" class="btn" data-kc="del">⌫</button></div>
     <input type="text" id="cifKbIn" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" style="position:absolute; left:-9999px; width:1px; opacity:0;">
   </div>
   <button id="btnCifOk" title="Pasar la tinta reconocida a la tabla">✓ OK<small>a la tabla</small></button>
@@ -13132,7 +13137,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v133';
+const CIF_VER = 'v134';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13405,18 +13410,25 @@ const KB_KEYS = {
   n:[['C','C'],['D','D'],['E','E'],['F','F'],['G','G'],['A','A'],['B','B'],['♯','#'],['♭','b'],['/','/'],['m','m'],['7','7'],['maj7','maj7']],
   q:[['m','m'],['7','7'],['maj7','maj7'],['m7','m7'],['6','6'],['5','5'],['dim','dim'],['aug','aug'],['sus2','sus2'],['sus4','sus4'],['ø','m7b5'],['°7','dim7']],
   e:[['9','9'],['11','11'],['13','13'],['add9','add9'],['♭5','b5'],['♯5','#5'],['♭9','b9'],['♯9','#9'],['♯11','#11'],['♭13','b13'],['(','('],[')',')']],
-  s:[['N.C.','N.C.'],['%','%'],['§ Sección','@sec'],['+ Compás','@bar'],['↵ Línea nueva','@line']]
+  s:[['N.C.','N.C.'],['%','%'],['§ Sección','@sec'],['+ Compás','@bar'],['↵ Línea nueva','@line'],['┃┃ Raya inicial','@start'],['🔁 Repetir ×N','@rep']]
 };
 const kbEmpty = ()=>({ items:[], blank:true, n0:1, n1:1, rc1:0 });
 const kbTokOk = t=> t === '%' || t === 'N.C.' || cifChordOk(t);
 function kbBarsAt(ri){ const r = CIF.rows[ri]; if(!r || r.k !== 'row') return null; return rowBarsFull(ri); }
 function kbEnsure(ri){ const r = CIF.rows[ri]; if(!r) return false; let f = kbBarsAt(ri); if(!f || !f.bars.length){ putBars(ri, [kbEmpty(), kbEmpty(), kbEmpty(), kbEmpty()]); } return true; }
 function kbDrawSel(){
-  document.querySelectorAll('.cif-kbsel').forEach(e=>e.remove());
+  document.querySelectorAll('.cif-kbsel,.cif-kbcur').forEach(e=>e.remove());
   if(!KB.on) return;
   const el = $('cifPage').querySelector('.cif-row[data-i="' + KB.ri + '"]'); if(!el) return;
   let f; try{ f = rowBarsFull(KB.ri); }catch(e){ return; } const iv = f.ivs[KB.k]; if(!iv) return;
   const d = document.createElement('div'); d.className = 'cif-kbsel'; d.style.left = (iv.x0/10) + '%'; d.style.width = ((iv.x1 - iv.x0)/10) + '%'; el.appendChild(d);
+  try{
+    const rr = el.getBoundingClientRect(), W0 = rr.width || 1; let best = null;
+    el.querySelectorAll('.cif-typed').forEach(t=>{ const l = parseFloat(t.style.left)*10; if(l >= iv.x0 - 14 && l < iv.x1 && (!best || l > best.l)) best = { l, el:t }; });
+    const c = document.createElement('div'); c.className = 'cif-kbcur';
+    const x = best ? (best.el.getBoundingClientRect().right - rr.left)/W0*100 + .4 : (iv.x0 + 22)/10;
+    c.style.left = Math.min(x, iv.x1/10 - 1.2) + '%'; el.appendChild(c);
+  }catch(e){}
 }
 function kbScroll(){ const el = $('cifPage').querySelector('.cif-row[data-i="' + KB.ri + '"]'); if(el) el.scrollIntoView({ block:'center', behavior:'smooth' }); }
 function kbPanel(){
@@ -13427,6 +13439,7 @@ function kbPanel(){
   const keys = KB_KEYS[KB.tab] || [];
   $('cifKbKeys').innerHTML = keys.map(k=>`<button type="button" class="btn" data-kk="${k[1]}">${k[0]}</button>`).join('');
   document.querySelectorAll('#cifKbTabs [data-kt]').forEach(t=> t.classList.toggle('primary', t.dataset.kt === KB.tab));
+  { const nb = b ? (b.n1||1) : 1; $('cifKbBar').textContent = nb > 1 ? '┃┃ Raya doble' + (b && b.rc1 >= 2 ? ' ×' + b.rc1 : '') : '┃ Raya simple'; }
   $('cifKbNat').textContent = KB.native ? '🎹 Acordes' : 'ABC ⌨️';
 }
 function kbSelect(ri, k, noScroll){
@@ -13491,10 +13504,19 @@ function kbSection(){
     putBars(KB.ri, g.bars); snap(); cifSave(); renderAll(); kbDrawSel();
   }, b.sec ? ()=>{ const g = kbBarsAt(KB.ri); g.bars[KB.k].sec = null; putBars(KB.ri, g.bars); snap(); cifSave(); renderAll(); kbDrawSel(); } : null);
 }
+function kbBarEdit(fn){
+  const f = kbBarsAt(KB.ri); if(!f || !f.bars[KB.k]){ toast('Tocá un compás de la hoja primero'); return; }
+  fn(f.bars[KB.k]); putBars(KB.ri, f.bars); snap(); cifSave(); renderRowAt(KB.ri); updateInfo(); kbDrawSel(); kbPanel();
+}
+function kbBarLine(){ kbBarEdit(b=>{ if((b.n1||1) > 1){ b.n1 = 1; b.rc1 = 0; } else { b.n1 = 2; b.rc1 = 0; } }); }
+function kbBarStart(){ kbBarEdit(b=>{ b.n0 = (b.n0||1) > 1 ? 1 : 2; }); }
+function kbRepeat(){ kbBarEdit(b=>{ if((b.n1||1) < 2 || !(b.rc1 >= 2)){ b.n1 = 2; b.rc1 = 2; } else if(b.rc1 < 5){ b.rc1++; } else { b.n1 = 1; b.rc1 = 0; } }); }
 function kbInsert(v){
   if(v === '@sec'){ kbSection(); return; }
   if(v === '@bar'){ kbMove(1); return; }
   if(v === '@line'){ kbLine(); return; }
+  if(v === '@start'){ kbBarStart(); return; }
+  if(v === '@rep'){ kbRepeat(); return; }
   if(!kbBarsAt(KB.ri) || KB.k < 0){ toast('Tocá un compás de la hoja primero'); return; }
   const isRoot = /^[A-G]$/.test(v), isSym = (v === '%' || v === 'N.C.');
   let t = KB.text;
@@ -13514,14 +13536,14 @@ function kbOn(on){
     if(PLAYER) cifPlayerMode(false);
     if(KB.ri < 0 || !CIF.rows[KB.ri]){ const all = kbRowsBars(); const first = all.find(p=>{ try{ return !rowBarsFull(p[0]).bars[p[1]].items.length; }catch(e){ return false; } }) || all[0]; if(first) kbSelect(first[0], first[1]); else { const ri = CIF.rows.findIndex(r=>r.k === 'row'); if(ri >= 0) kbSelect(ri, 0); } }
     else kbSelect(KB.ri, KB.k);
-  } else { document.querySelectorAll('.cif-kbsel').forEach(e=>e.remove()); }
+  } else { document.querySelectorAll('.cif-kbsel,.cif-kbcur').forEach(e=>e.remove()); }
   kbPanel();
 }
 window.__cifKb = kbOn;
 $('cifKbKeys').addEventListener('click', e=>{ const b = e.target.closest('[data-kk]'); if(b) kbInsert(b.dataset.kk); });
 $('cifKbTabs').addEventListener('click', e=>{ const t = e.target.closest('[data-kt]'); if(t){ KB.tab = t.dataset.kt; kbPanel(); } });
 $('cifKbCtl').addEventListener('click', e=>{ const b = e.target.closest('[data-kc]'); if(!b) return; const c = b.dataset.kc;
-  if(c === 'prev') kbMove(-1); else if(c === 'next') kbMove(1); else if(c === 'sp') kbSpace(); else if(c === 'line') kbLine(); else if(c === 'del') kbBack(); });
+  if(c === 'prev') kbMove(-1); else if(c === 'next') kbMove(1); else if(c === 'sp') kbSpace(); else if(c === 'line') kbLine(); else if(c === 'del') kbBack(); else if(c === 'bar') kbBarLine(); });
 $('cifKb').addEventListener('mousedown', e=>{ if(e.target.tagName !== 'INPUT') e.preventDefault(); });
 $('cifKbX').addEventListener('click', ()=>kbOn(false));
 $('cifKbNat').addEventListener('click', ()=>{
