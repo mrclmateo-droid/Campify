@@ -1788,7 +1788,7 @@ body.stage-mode .present-play{display:none !important;}
     <button class="btn" id="lvExit" title="Salir del modo vivo">✕</button>
     <button class="btn" id="lvPrev">◀ Anterior</button>
     <div id="lvInfo"><div id="lvTitle"></div><div id="lvSub"></div></div>
-    <button class="btn" id="lvCols" title="Tamaño: cuántas columnas por hoja (Auto = ancho completo)">▦ Auto</button>
+    <button class="btn" id="lvCols" title="Tamaño: Ajustar llena la hoja; o columnas fijas">▦ Ajustar</button>
     <button class="btn" id="lvPgUp" title="Página anterior">▲</button>
     <button class="btn" id="lvPgDn" title="Página siguiente">▼</button>
     <button class="btn primary" id="lvNext">Siguiente ▶</button>
@@ -12679,13 +12679,16 @@ function openEmptySheet(ri, iv){
 }
 
 /* ---- herramientas de compás en la hoja: insertar, borrar, copiar, unir, repetir ---- */
-function cifSetBpl(n){
-  execPend(); n = Math.max(1, Math.min(8, n|0)); if(n === cifBpl()){ toast('Ya está en ' + n + ' compases por línea'); return; }
+function cifReflow(n){   // reacomoda los compases de CIF a n por línea (sin guardar ni dibujar)
   const pre = CIF.rows.map((r,i)=> (r.k === 'row' && r.typed && !(r.s && r.s.length) && (r.typed.bars || []).length) ? rowBarsFull(i).bars : null);
   CIF.bpl = n; const out = []; let grp = [];
   const flush = ()=>{ for(let i=0; i<grp.length; i+=n) out.push({ k:'row', s:[], typed:layoutTyped(grp.slice(i, i+n), cifW()) }); grp = []; };
   CIF.rows.forEach((r,i)=>{ const bs = pre[i]; if(bs && bs.length){ if(bs[0].sec && grp.length) flush(); grp.push(...bs); } else { flush(); out.push(r); } });
-  flush(); CIF.rows = out; ensureRows(); snap(); cifSave(); renderAll(); if(KB.on){ KB.ri = -1; kbOn(true); }
+  flush(); CIF.rows = out;
+}
+function cifSetBpl(n){
+  execPend(); n = Math.max(1, Math.min(8, n|0)); if(n === cifBpl()){ toast('Ya está en ' + n + ' compases por línea'); return; }
+  cifReflow(n); ensureRows(); snap(); cifSave(); renderAll(); if(KB.on){ KB.ri = -1; kbOn(true); }
   toast('Ahora ' + n + ' compases por línea');
 }
 function cifBplSheet(){
@@ -13195,7 +13198,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v143';
+const CIF_VER = 'v145';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13831,13 +13834,24 @@ function liveLayout(){
   pg.style.zoom = 1; w.scrollLeft = 0; w.scrollTop = 0;
   Object.assign(pg.style, { padding:'0', width:P + 'px', height:H + 'px', marginLeft:'10px', columnFill:'auto', columnGap:gap + 'px', overflow:'visible' });
   const count = n=>{ pg.style.columnCount = n; const cw = (P - (n-1)*gap) / n; return Math.max(1, Math.round((pg.scrollWidth + gap) / (cw + gap))); };
-  const mode = (state.settings && state.settings.liveCols) | 0;   // 0 = auto, 1..3 = columnas fijas
+  const mode = (state.settings && state.settings.liveCols2) | 0;   // 0 = ajustar, 1..3 = columnas fijas
+  const orig = LIVE.orig || CIF;
+  const showAs = bpl=>{ if(bpl){ if(!LIVE.orig) LIVE.orig = orig; CIF = JSON.parse(JSON.stringify(orig)); cifReflow(bpl); } else if(LIVE.orig){ CIF = LIVE.orig; LIVE.orig = null; } renderAll(); };
   let n, tot;
-  if(mode){ n = mode; tot = count(n); }
-  else { n = 1; tot = count(1); if(tot > 4){ n = 2; tot = count(2); if(Math.ceil(tot/2) > 3){ n = 3; tot = count(3); } } }   // auto: ancho completo y se pasa de hoja (hasta 4 hojas); si es muy larga, 2 o 3 columnas
+  if(mode){ showAs(0); n = mode; tot = count(n); }
+  else {
+    // ajustar: prueba combinaciones de columnas y compases por línea (copia solo para mostrar) y se queda con la de compases más anchos que entre toda la canción en una hoja
+    const base = Math.max(1, Math.min(8, orig.bpl || 4)), cands = [];
+    for(let c = 1; c <= 3; c++) for(let b = base; b <= 8; b++) cands.push({ c, b, score: ((P - (c-1)*gap) / c) / b });
+    cands.sort((x,y)=> (y.score - x.score) || (x.c - y.c));
+    let pick = null;
+    for(const k of cands){ showAs(k.b); if(count(k.c) <= k.c){ pick = k; break; } }
+    if(!pick){ pick = { c:1, b:8 }; showAs(8); }
+    n = pick.c; tot = count(n); LIVE.bpl = pick.b;
+  }
   pg.style.columnFill = (n > 1 && tot <= n) ? 'balance' : 'auto';
   if(n > 1 && tot <= n) tot = count(n);
-  { const lc = $('lvCols'); if(lc) lc.textContent = mode ? ('▦ ' + mode + (mode === 1 ? ' col' : ' cols')) : '▦ Auto'; }
+  { const lc = $('lvCols'); if(lc) lc.textContent = mode ? ('▦ ' + mode + (mode === 1 ? ' col' : ' cols')) : '▦ Ajustar'; }
   LIVE.cols = n; LIVE.pages = Math.max(1, Math.ceil(tot / n)); LIVE.p = Math.min(LIVE.p, LIVE.pages - 1); LIVE.step = P + gap;
   liveShowPage(false);
 }
@@ -13851,9 +13865,10 @@ function liveShowPage(anim){
 }
 function liveOpen(i, lastPage){
   if(i < 0 || i >= LIVE.ids.length) return;
+  if(LIVE.orig){ CIF = LIVE.orig; LIVE.orig = null; }
   LIVE.i = i; LIVE.p = 0;
   if($('cifScreen').classList.contains('hidden') === false) { LIVE.on = false; try{ closeCif(); }catch(e){} LIVE.on = true; }
-  window.__openCifrado(LIVE.ids[i], true);
+  window.__openCifrado(LIVE.ids[i], true); LIVE.orig = null;
   const scr = $('cifScreen'); scr.classList.add('cif-live');
   setTimeout(()=>{ liveLayout(); if(lastPage){ LIVE.p = LIVE.pages - 1; liveShowPage(false); } }, 60); setTimeout(liveLayout, 350);
 }
@@ -13871,11 +13886,12 @@ window.__liveStart = (tlId, ids)=>{
   LIVE.on = true; LIVE.ids = ok; window.__cifTl = tlId; liveOpen(0, false);
 };
 function liveExit(){
+  if(LIVE.orig){ CIF = LIVE.orig; LIVE.orig = null; }
   LIVE.on = false; $('cifScreen').classList.remove('cif-live'); ['zoom','padding','width','height','marginLeft','columnCount','columnFill','columnGap','overflow'].forEach(k=>$('cifPage').style[k] = ''); $('cifPageWrap').scrollLeft = 0; $('cifPageWrap').scrollTop = 0;
   $('btnCloseCif').click();
 }
 $('lvExit').addEventListener('click', liveExit);
-$('lvCols').addEventListener('click', ()=>{ state.settings = state.settings || {}; state.settings.liveCols = ((state.settings.liveCols|0) + 1) % 4; saveState(); LIVE.p = 0; liveLayout(); toast(state.settings.liveCols ? state.settings.liveCols + (state.settings.liveCols === 1 ? ' columna (ancho completo)' : ' columnas') : 'Auto: ancho completo'); });
+$('lvCols').addEventListener('click', ()=>{ state.settings = state.settings || {}; state.settings.liveCols2 = ((state.settings.liveCols2|0) + 1) % 4; saveState(); LIVE.p = 0; liveLayout(); toast(state.settings.liveCols2 ? state.settings.liveCols2 + (state.settings.liveCols2 === 1 ? ' columna (ancho completo)' : ' columnas') : 'Ajustar: llena todo el ancho y entra en una hoja'); });
 $('lvPrev').addEventListener('click', ()=>liveSong(-1)); $('lvNext').addEventListener('click', ()=>liveSong(1));
 $('lvPgUp').addEventListener('click', ()=>livePage(-1)); $('lvPgDn').addEventListener('click', ()=>livePage(1));
 window.addEventListener('resize', ()=>{ if(LIVE.on) setTimeout(liveLayout, 150); });
