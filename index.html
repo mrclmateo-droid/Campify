@@ -13138,7 +13138,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v136';
+const CIF_VER = 'v137';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13411,7 +13411,7 @@ const KB_KEYS = {
   n:[['C','C'],['D','D'],['E','E'],['F','F'],['G','G'],['A','A'],['B','B'],['♯','#'],['♭','b'],['/','/'],['m','m'],['7','7'],['maj7','maj7']],
   q:[['m','m'],['7','7'],['maj7','maj7'],['m7','m7'],['6','6'],['5','5'],['dim','dim'],['aug','aug'],['sus2','sus2'],['sus4','sus4'],['ø','m7b5'],['°7','dim7']],
   e:[['9','9'],['11','11'],['13','13'],['add9','add9'],['♭5','b5'],['♯5','#5'],['♭9','b9'],['♯9','#9'],['♯11','#11'],['♭13','b13'],['(','('],[')',')']],
-  s:[['N.C.','N.C.'],['%','%'],['§ Sección','@sec'],['+ Compás','@bar'],['↵ Línea nueva','@line'],['🔁 Repetir ×N','@rep']]
+  s:[['N.C.','N.C.'],['%','%'],['§ Sección','@sec'],['+ Compás','@bar'],['↵ Línea nueva','@line'],['🔁 Repetir ×N','@rep'],['⌦ Borrar raya final','@delend'],['⌫ Borrar raya inicial','@delstart'],['🗑 Borrar compás','@delbar']]
 };
 const kbEmpty = ()=>({ items:[], blank:true, n0:1, n1:1, rc1:0 });
 const kbTokOk = t=> t === '%' || t === 'N.C.' || cifChordOk(t);
@@ -13541,11 +13541,32 @@ function kbSlotMove(dir){
   if(ns >= 0 && ns < KB.tot){ KB.slot = ns; kbDrawSel(); kbPanel(); return; }
   if(dir > 0) kbMove(1); else kbMove(-1, true);
 }
+function kbMergeAt(k0){   // borra la raya entre el compás k0 y el siguiente: quedan unidos
+  const f = kbBarsAt(KB.ri), bars = f && f.bars;
+  if(!bars || k0 < 0 || !bars[k0+1]){ toast('No hay compás ahí para unir en esta línea'); return; }
+  const b = bars[k0], nx = bars[k0+1], all = [...b.items, ...nx.items], tot = Math.max(f.beats || 4, ...all.map(it=>it.tot||1));
+  b.items = all.map((it,i)=>({ text:it.text, sl:Math.min(tot-1, Math.round(i*tot/Math.max(1, all.length))), tot })); b.blank = !b.items.length;
+  b.n1 = nx.n1; b.rc1 = nx.rc1; if(!b.end && nx.end) b.end = nx.end; if(!b.jmp && nx.jmp) b.jmp = nx.jmp; if(!b.sec && nx.sec) b.sec = nx.sec;
+  bars.splice(k0+1, 1); putBars(KB.ri, bars); snap(); cifSave(); renderAll(); kbSelect(KB.ri, k0, true); toast('Raya borrada: compases unidos');
+}
+function kbDelBar(){
+  const f = kbBarsAt(KB.ri), bars = f && f.bars; if(!bars || !bars[KB.k]) return;
+  const b = bars[KB.k], nx = bars[KB.k+1];
+  if(b.sec && nx && !nx.sec) nx.sec = b.sec;
+  if(KB.k > 0){ bars[KB.k-1].n1 = Math.max(bars[KB.k-1].n1||1, b.n1||1); if(b.rc1) bars[KB.k-1].rc1 = b.rc1; }
+  const ri = KB.ri, k = KB.k; bars.splice(k, 1); putBars(ri, bars); snap(); cifSave(); renderAll();
+  const all = kbRowsBars(); if(!all.length){ toast('Compás eliminado'); return; }
+  const same = all.find(p=>p[0] === ri && p[1] === Math.min(k, bars.length-1)) || all.filter(p=>p[0] <= ri).pop() || all[0];
+  kbSelect(same[0], same[1], true); toast('Compás eliminado');
+}
 function kbInsert(v){
   if(v === '@sec'){ kbSection(); return; }
   if(v === '@bar'){ kbMove(1); return; }
   if(v === '@line'){ kbLine(); return; }
   if(v === '@rep'){ kbRepeat(); return; }
+  if(v === '@delend'){ kbMergeAt(KB.k); return; }
+  if(v === '@delstart'){ kbMergeAt(KB.k-1); return; }
+  if(v === '@delbar'){ kbDelBar(); return; }
   if(!kbBarsAt(KB.ri) || KB.k < 0){ toast('Tocá un compás de la hoja primero'); return; }
   const isRoot = /^[A-G]$/.test(v), isSym = (v === '%' || v === 'N.C.');
   let t = KB.slots[KB.slot] || '';
