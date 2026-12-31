@@ -7177,15 +7177,15 @@ document.getElementById('btnCheckUpdate').addEventListener('click', async ()=>{
 });
 document.getElementById('btnForceReset').addEventListener('click', ()=>{
   confirmSheet('Forzar actualización', 'Esto borra la copia local de la app (no tus canciones) y la vuelve a descargar entera. Úsalo solo si "Buscar" no encuentra una versión que sabes que existe.', async ()=>{
-    try{
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map(r=>r.unregister()));
-      if('caches' in window){
-        const keys = await caches.keys();
-        await Promise.all(keys.map(k=>caches.delete(k)));
-      }
-    }catch(e){ console.error('Error forzando reset', e); }
-    location.reload(true);
+    try{ closeSheet(); toast('Actualizando… un momento'); }catch(_){}
+    const work = (async()=>{
+      try{
+        if(navigator.serviceWorker){ const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r=>r.unregister().catch(()=>{}))); }
+        if('caches' in window){ const keys = await caches.keys(); await Promise.all(keys.map(k=>caches.delete(k).catch(()=>{}))); }
+      }catch(e){ console.error('Error forzando reset', e); }
+    })();
+    await Promise.race([work, new Promise(r=>setTimeout(r, 2500))]);   // si el navegador no contesta, recarga igual
+    location.replace(location.pathname + '?r=' + Date.now());
   }, 'Forzar');
 });
 
@@ -13182,7 +13182,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v139';
+const CIF_VER = 'v140';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
