@@ -868,10 +868,10 @@ button:focus-visible, .song-card:focus-visible, .tl-card:focus-visible{outline:2
   #printArea .cif-print{width:100%; --cif-font:'CroHand','Patrick Hand','Bradley Hand',cursive; font-family:var(--cif-font);}
   #printArea .cif-print.f-clasica{--cif-font:'Gill Sans','Gill Sans MT','Gill Sans Nova',Calibri,'Trebuchet MS',var(--font-sans);}
   #printArea .cif-print .cif-sec-x{display:none !important;}
-  #printArea .cif-print.s2 .cif-row{width:72%;}
+  #printArea .cif-print.s2 .cif-row{width:100%; aspect-ratio:1000/125;}
   #printArea .cif-print.s3{display:grid; grid-template-columns:1fr 1fr; column-gap:10mm;}
   #printArea .cif-print.s3 .cif-sec{grid-column:1 / -1;}
-  #printArea .cif-print.s3 .cif-row{width:100%;}
+  #printArea .cif-print.s3 .cif-row{width:100%; aspect-ratio:1000/125;}
   #printArea .cif-print .cif-row{break-inside:avoid; border-bottom:1px solid #ccc !important;}
   #printArea .cif-print .cif-sec{break-inside:avoid; break-after:avoid; background:#eee !important; border:0; border-bottom:1px solid #bbb !important; display:flex;}
   #printArea .cif-print .cif-row-x, #printArea .cif-print .cif-strip, #printArea .cif-print .cif-start, #printArea .cif-print .cif-hlbox, #printArea .cif-print [data-delsec]{display:none !important;}
@@ -965,8 +965,8 @@ body.stage-mode .present-play{display:none !important;}
 .cif-end.low{top:23%;}
 .cif-end{box-sizing:border-box;}
 .cif-tbar.dbl{width:5px; border-right:2px solid #14161a;}
-.cif-tbar.dbl{border-left-color:#c2410c; border-right-color:#c2410c;} .cif-rc{color:#c2410c !important;} .cif-sec .cif-ts b{color:#c2410c;}
-#printArea .cif-print .cif-tbar.dbl{border-color:#000 !important;} #printArea .cif-print .cif-rc{color:#000 !important;}
+.cif-tbar.dbl.rep{border-left-color:#c2410c; border-right-color:#c2410c;} .cif-tbar.thick{width:7px; border-left:6px solid #14161a; margin-left:-2px; top:8%; bottom:8%;} .cif-note{position:absolute; top:74%; text-align:right; font:600 2.5cqw/1.1 var(--cif-font); color:#2b5d9e; pointer-events:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; z-index:2;} .cif-rc{color:#c2410c !important;} .cif-sec .cif-ts b{color:#c2410c;}
+#printArea .cif-print .cif-tbar.dbl{border-color:#000 !important;} #printArea .cif-print .cif-note{color:#000 !important;} #printArea .cif-print .cif-rc{color:#000 !important;}
 .cif-kbcur{position:absolute; top:22%; bottom:30%; width:3px; background:var(--accent); border-radius:2px; animation:kbblink 1s steps(1) infinite; pointer-events:none;}
 @keyframes kbblink{0%,50%{opacity:1}50.01%,100%{opacity:0}}
 #cifKbTxt{display:flex; gap:4px; flex-wrap:wrap; flex:1; min-width:0;} .kbslot{display:flex; flex-direction:column; align-items:center; min-width:52px; padding:2px 8px; border:1px solid var(--border); border-radius:9px; cursor:pointer;} .kbslot small{font-size:10px; color:var(--text-dim); line-height:1.2;} .kbslot .t{font-size:20px; line-height:1.15; font-family:var(--cif-font);} .kbslot.on{border-color:var(--accent); background:rgba(80,140,255,.14);} .kbslot.on .t::after{content:''; display:inline-block; width:2px; height:1em; background:var(--accent); margin-left:2px; vertical-align:-.12em; animation:kbblink 1s steps(1) infinite;}
@@ -3239,7 +3239,7 @@ function renderLibrary(){
       state.settings.lastSongId = card.dataset.id;
       ui.activeTracklistId = null;
       saveState();
-      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__cifTl = null; window.__openCifrado(card.dataset.id, true); return; }
+      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__cifTl = null; window.__openCifrado(card.dataset.id, false); return; }
       openPresent(card.dataset.id);
     };
     card.addEventListener('click', open);
@@ -6819,7 +6819,7 @@ function renderTracklistDetail(){
     el.addEventListener('click', ()=>{
       state.settings.lastTracklistId = tl.id;
       saveState();
-      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__cifTl = tl.id; window.__openCifrado(el.dataset.openId, true); return; }
+      if(ui.appMode === 'cifrado' && window.__openCifrado){ window.__cifTl = tl.id; window.__openCifrado(el.dataset.openId, false); return; }
       openPresent(el.dataset.openId, tl.id);
     });
   });
@@ -11905,8 +11905,8 @@ function analyzeRaw(row, inkOnly){
   const bxs = bars.map(bxOf).concat(...T.bars.map(b=> b.n>1 ? [b.x, b.x+8] : [b.x])).sort((a,b)=>a-b);
   const dotXs = marks.filter(s=>!glyphStrokes.includes(s)).map(s=>(s.bb.x0+s.bb.x1)/2);
   const bounds = [];
-  { const ents = bars.map(st=>({ x:bxOf(st) })).concat(...((row.typed && row.typed.bars) || []).map(b=> b.n>1 ? [{ x:b.x, rc:b.rc }, { x:b.x+8, rc:b.rc }] : [{ x:b.x }])).sort((a,b)=>a.x-b.x);
-    ents.forEach(e=>{ const g = bounds[bounds.length-1]; if(g && e.x - g.xe < 40){ g.xe = e.x; g.cnt++; if(e.rc) g.rc = e.rc; } else bounds.push({ x:e.x, xe:e.x, cnt:1, rc:e.rc || 0 }); });
+  { const ents = bars.map(st=>({ x:bxOf(st) })).concat(...((row.typed && row.typed.bars) || []).map(b=> b.n>1 ? [{ x:b.x, rc:b.rc }, { x:b.x+8, rc:b.rc }] : [{ x:b.x, th:b.th }])).sort((a,b)=>a.x-b.x);
+    ents.forEach(e=>{ const g = bounds[bounds.length-1]; if(g && e.x - g.xe < 40){ g.xe = e.x; g.cnt++; if(e.rc) g.rc = e.rc; if(e.th) g.th = 1; } else bounds.push({ x:e.x, xe:e.x, cnt:1, rc:e.rc || 0, th:e.th ? 1 : 0 }); });
     bounds.forEach(b=>{ b.n = Math.min(2, b.cnt); });
     rcMarks.forEach(m=>{
       let best = null;
@@ -12028,11 +12028,12 @@ function chordEm(text){
   return Math.max(0.6, ((m[1] || '') + (m[2] || '')).length * 0.5 + (m[3] || '').length * 0.29 + (m[4] ? m[4].length + 1 : 0) * 0.5);
 }
 function layoutTyped(bars, w){
-  const L = 20, out = { ch:[], bars:[], end:[], sec:[], jmp:[], blk:[], mts:[] };
+  const L = 20, out = { ch:[], bars:[], end:[], sec:[], jmp:[], blk:[], mts:[], notes:[] };
   for(let k=0; k<=bars.length; k++){
     const l = k > 0 ? bars[k-1] : null, r = k < bars.length ? bars[k] : null;
     const n = Math.max(l ? (l.n1||1) : 1, r ? (r.n0||1) : 1);
     const bar = { x:Math.round(L + k*w), n };
+    if((l && l.th1) || (r && r.th0)) bar.th = 1;
     if(l && l.rc1) bar.rc = l.rc1;
     out.bars.push(bar);
   }
@@ -12040,6 +12041,7 @@ function layoutTyped(bars, w){
     const bx0 = L + k*w;
     if(b.blank && !b.items.length) out.blk.push(b.hold ? { x:Math.round(bx0), h:1 } : { x:Math.round(bx0) });
     if(b.ts) out.mts.push({ x:Math.round(bx0), ts:b.ts });
+    if(b.note) out.notes.push({ x:Math.round(bx0), t:b.note });
     if(b.jmp) out.jmp.push({ x:Math.round(bx0), t:b.jmp });
     if(b.sec) out.sec.push({ x:Math.round(bx0), label:b.sec.label, name:b.sec.name || '', ts:b.sec.ts || '', rep:b.sec.rep || 0, strum:b.sec.strum || '' });
     const xs = b.items.map(it=> Math.round(bx0 + 16 + (it.sl/it.tot)*(w-24)));
@@ -12060,26 +12062,28 @@ function layoutTyped(bars, w){
   });
   return out;
 }
-function cifFromChart(chart){
-  const rows = [];
+const cifBpl = ()=> Math.max(1, Math.min(8, (CIF && CIF.bpl) || 4));
+const cifW = ()=> Math.round(960 / cifBpl());
+function cifFromChart(chart, bpl0){
+  const BP = Math.max(1, Math.min(8, bpl0 || 4)), rows = [];
   (chart.sections || []).forEach(sec=>{
     rows.push({ k:'sec', label:sec.label, name:sec.name || '', ts:sec.timeSig || '', rep:0, strum:sec.strum || '' });
     const M = sec.measures, N = sec.repeat >= 2 ? sec.repeat : 0;
     let closeIdx = -1;
     if(N){ M.forEach((m,i)=>{ if(m.ending === '1') closeIdx = i; }); if(closeIdx < 0) closeIdx = M.length - 1; }
-    for(let i=0; i<M.length; i+=4){
-      const bars = M.slice(i, i+4).map((m,k)=>({ items:chartSlotsOf(m, m.ts || sec.timeSig), ts:m.ts || '', blank: !(m.text||'').trim() || /^(\.\s*)+$/.test(m.text.trim()), hold: /^(\.\s*)+$/.test((m.text||'').trim()), end:m.ending || null, jmp:m.jump || null,
+    for(let i=0; i<M.length; i+=BP){
+      const bars = M.slice(i, i+BP).map((m,k)=>({ items:chartSlotsOf(m, m.ts || sec.timeSig), ts:m.ts || '', blank: !(m.text||'').trim() || /^(\.\s*)+$/.test(m.text.trim()), hold: /^(\.\s*)+$/.test((m.text||'').trim()), end:m.ending || null, jmp:m.jump || null,
         n0: (N && i+k === 0) ? 2 : 1, n1: (N && i+k === closeIdx) ? 2 : 1, rc1: (N >= 2 && i+k === closeIdx) ? N : 0 }));
-      rows.push({ k:'row', s:[], typed:layoutTyped(bars, 240) });
+      rows.push({ k:'row', s:[], typed:layoutTyped(bars, Math.round(960/BP)) });
     }
   });
-  return { rows, sig: chartToText(chart) };
+  return { rows, sig: chartToText(chart), bpl: BP };
 }
 function secMarkOf(list, iv){ return (list || []).find(m=> Math.abs(m.x - iv.x0) <= 14) || null; }
 function tailOf(a, ivs, k){
-  const iv = ivs[k], lim = k+1 < ivs.length ? ivs[k+1].x0 + 1 : 1e9; let n = 1, rc = 0;
-  (a.bounds || []).forEach(b=>{ if(b.x >= iv.x1 - 1 && b.x < lim){ if(b.n > n) n = b.n; if(b.rc) rc = b.rc; } });
-  return { n, rc };
+  const iv = ivs[k], lim = k+1 < ivs.length ? ivs[k+1].x0 + 1 : 1e9; let n = 1, rc = 0, th = 0;
+  (a.bounds || []).forEach(b=>{ if(b.x >= iv.x1 - 1 && b.x < lim){ if(b.n > n) n = b.n; if(b.rc) rc = b.rc; if(b.th) th = 1; } });
+  return { n, rc, th };
 }
 function secOfRow(ri){ for(let i=ri; i>=0; i--) if(CIF.rows[i] && CIF.rows[i].k === 'sec') return CIF.rows[i]; return { ts:'' }; }
 function tsOfRow(ri){
@@ -12158,6 +12162,14 @@ function typedHtml(text, x0, nextX){
   const fsU = Math.max(30, Math.min(112, avail / Math.max(em, 0.6)));
   return `<span class="cif-typed" style="left:${x0/10}%; font-size:${(fsU/10).toFixed(2)}cqw"><span>${escapeHtml(big)}</span>${ext?`<span class="cif-ext">${escapeHtml(ext)}</span>`:''}${bass?`<span>${escapeHtml(bass)}</span>`:''}</span>`;
 }
+function barsHtml(row){
+  const TB = (row.typed ? row.typed.bars : []).slice().sort((p,q)=>p.x-q.x), red = new Set(), D = TB.filter(b=>b.n>1);
+  for(let i=0; i<D.length; ){ if(i+1 < D.length){ red.add(D[i]); red.add(D[i+1]); i += 2; } else { if(D[i].rc >= 2) red.add(D[i]); i++; } }
+  return TB.map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}${b.n>1 && red.has(b) ? ' rep' : ''}${b.th && b.n<2 ? ' thick' : ''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>=2?`<span class="cif-rc" style="right:${(1000-b.x+14)/10}%">×${b.rc}</span>`:''}`).join('');
+}
+function notesHtml(row, a){
+  return ((row.typed && row.typed.notes) || []).map(m=>{ const v = a.intervals.find(q=> Math.abs(q.x0 - m.x) <= 14), x1 = v ? v.x1 : m.x + 240; if(((row.typed && row.typed.bars) || []).some(b=> b.rc >= 2 && Math.abs(b.x - x1) <= 14)) x1 -= 70; return `<span class="cif-note" style="left:${(m.x+6)/10}%; width:${Math.max(40, x1 - m.x - 14)/10}%">${escapeHtml(m.t)}</span>`; }).join('');
+}
 function labelsHtml(row){
   const a = analyze(row);
   const lastClosed = a.intervals.length ? a.intervals[a.intervals.length-1].x1 : 0;
@@ -12168,7 +12180,7 @@ function labelsHtml(row){
   const tmt = (row.typed && row.typed.mts ? row.typed.mts : []).map(m=>`<span class="cif-mts" style="left:${(m.x+10)/10}%">${escapeHtml(m.ts)}</span>`).join('');
   const thd = (row.typed && row.typed.blk ? row.typed.blk : []).filter(m=>m.h).map(m=>{ const v = a.intervals.find(q=> Math.abs(q.x0 - m.x) <= 14); const w = v ? (v.x1 - v.x0) : 240; return `<span class="cif-hold" style="left:${(m.x+10)/10}%; width:${(w-20)/10}%">⌒</span>`; }).join('');
   const tst = (window.__playStart && window.__playStart.ri != null) ? a.intervals.filter(v=>isStartAt(CIF.rows.indexOf(row), v.x0)).map(v=>`<span class="cif-start" style="left:${v.x0/10}%">▶ inicio</span>`).join('') : '';
-  const tb = tst + tjm + tsm + tmt + thd + te + (row.typed ? row.typed.bars : []).map(b=>`<span class="cif-tbar${b.n>1?' dbl':''}" style="left:${b.x/10}%"></span>${b.n>1&&b.rc>=2?`<span class="cif-rc" style="right:${(1000-b.x+14)/10}%">×${b.rc}</span>`:''}`).join('');
+  const tb = tst + tjm + tsm + tmt + thd + te + barsHtml(row) + notesHtml(row, a);
   return tb + a.chords.map(c=>{
     if(c.typed){
       const nx = Math.min(1000, ...a.chords.filter(o=>o !== c && o.x0 > c.x0 + 4).map(o=>o.x0), ...a.bxs.filter(x=>x > c.x0 + 8));
@@ -12654,6 +12666,36 @@ function openEmptySheet(ri, iv){
 }
 
 /* ---- herramientas de compás en la hoja: insertar, borrar, copiar, unir, repetir ---- */
+function cifSetBpl(n){
+  execPend(); n = Math.max(1, Math.min(8, n|0)); if(n === cifBpl()){ toast('Ya está en ' + n + ' compases por línea'); return; }
+  const pre = CIF.rows.map((r,i)=> (r.k === 'row' && r.typed && !(r.s && r.s.length) && (r.typed.bars || []).length) ? rowBarsFull(i).bars : null);
+  CIF.bpl = n; const out = []; let grp = [];
+  const flush = ()=>{ for(let i=0; i<grp.length; i+=n) out.push({ k:'row', s:[], typed:layoutTyped(grp.slice(i, i+n), cifW()) }); grp = []; };
+  CIF.rows.forEach((r,i)=>{ const bs = pre[i]; if(bs && bs.length){ if(bs[0].sec && grp.length) flush(); grp.push(...bs); } else { flush(); out.push(r); } });
+  flush(); CIF.rows = out; ensureRows(); snap(); cifSave(); renderAll(); if(KB.on){ KB.ri = -1; kbOn(true); }
+  toast('Ahora ' + n + ' compases por línea');
+}
+function cifBplSheet(){
+  const c = cifBpl();
+  openSheetHtml(`<h2>Compases por línea</h2><div class="hint">Por defecto 4. Cambiarlo reacomoda toda la hoja (cada sección sigue empezando en una línea nueva).</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:12px 0;">${[1,2,3,4,5,6,7,8].map(n=>`<button class="btn${n === c ? ' primary' : ''}" data-bpl="${n}" style="flex:1 1 20%; font-size:22px; padding:14px 0;">${n}</button>`).join('')}</div>
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cerrar</button></div>`);
+  $('sheetCancel').addEventListener('click', closeSheet);
+  document.querySelectorAll('#sheetBody [data-bpl]').forEach(b=> b.addEventListener('click', ()=>{ closeSheet(); cifSetBpl(+b.dataset.bpl); }));
+}
+function cifNoteSheet(ri, k){
+  const f = rowBarsFull(ri), b = f.bars[k]; if(!b) return;
+  openSheetHtml(`<h2>Nota del compás</h2><div class="hint">Se lee abajo, al final del compás (por ejemplo: "stop", "solo", "x3 sin voz", "ritardando").</div>
+    <div class="field"><input type="text" id="cifNoteIn" value="${escapeHtml(b.note || '')}" maxlength="40" autocapitalize="off" spellcheck="false" style="font-size:22px;"></div>
+    <div class="sheet-actions"><button class="btn ghost" id="sheetCancel" style="flex:1;">Cancelar</button>${b.note ? '<button class="btn" id="cifNoteDel" style="flex:1;">Quitar nota</button>' : ''}<button class="btn primary" id="cifNoteOk" style="flex:1;">Guardar</button></div>`);
+  $('sheetCancel').addEventListener('click', closeSheet);
+  const go = t=>{ closeSheet(); const g = rowBarsFull(ri); if(!g.bars[k]) return; g.bars[k].note = t; putBars(ri, g.bars); snap(); cifSave(); renderAll(); if(KB.on) kbDrawSel(); };
+  $('cifNoteOk').addEventListener('click', ()=>go($('cifNoteIn').value.trim()));
+  if($('cifNoteDel')) $('cifNoteDel').addEventListener('click', ()=>go(''));
+  $('cifNoteIn').addEventListener('keydown', e=>{ if(e.key === 'Enter') go($('cifNoteIn').value.trim()); });
+  setTimeout(()=>{ $('cifNoteIn').focus(); $('cifNoteIn').select(); }, 80);
+}
+window.__cifNote = cifNoteSheet;
 function rowBarsFull(ri){
   const row = CIF.rows[ri], a = analyze(row), beats = timeSigSlots(tsOfRow(ri)).quarterSlots, ivs = a.intervals, bars = [];
   ivs.forEach((iv,k)=>{
@@ -12668,21 +12710,21 @@ function rowBarsFull(ri){
       used.add(sl); items.push({ text:c.text, sl, tot });
     });
     const em = endOf(row.typed.end, iv), sm = secMarkOf(row.typed.sec, iv), jm = secMarkOf(row.typed.jmp, iv);
-    bars.push({ items, ts: (secMarkOf(row.typed.mts, iv) || {}).ts || '', blank: !cs.length && !!(secMarkOf(row.typed.blk, iv) || secMarkOf(row.typed.mts, iv)), hold: !cs.length && !!(secMarkOf(row.typed.blk, iv) || {}).h, sec: sm, jmp: jm ? jm.t : null, end: em ? em.t.replace('.','') : null, n0: iv.b0 ? iv.b0.n : 1, n1: tl.n, rc1: tl.n > 1 ? tl.rc : 0 });
+    bars.push({ items, ts: (secMarkOf(row.typed.mts, iv) || {}).ts || '', blank: !cs.length && !!(secMarkOf(row.typed.blk, iv) || secMarkOf(row.typed.mts, iv)), hold: !cs.length && !!(secMarkOf(row.typed.blk, iv) || {}).h, sec: sm, jmp: jm ? jm.t : null, end: em ? em.t.replace('.','') : null, n0: iv.b0 ? iv.b0.n : 1, n1: tl.n, rc1: tl.n > 1 ? tl.rc : 0, th0: iv.b0 && iv.b0.th ? 1 : 0, th1: tl.th ? 1 : 0, note: (secMarkOf(row.typed.notes, iv) || {}).t || '' });
   });
   return { bars, ivs, beats };
 }
 function putBars(ri, bars){
   // hasta 4 compases por línea: lo que sobra pasa al principio de la línea siguiente (o a una nueva)
   if(!bars.length){ if(CIF.rows.filter(r=>r.k==='row').length > 1){ CIF.rows.splice(ri, 1); return; } bars = [{ items:[], blank:true, n0:1, n1:1, rc1:0 }]; }
-  const keep = bars.slice(0, 4), over = bars.slice(4);
-  CIF.rows[ri].typed = layoutTyped(keep, 240);
+  const keep = bars.slice(0, cifBpl()), over = bars.slice(cifBpl());
+  CIF.rows[ri].typed = layoutTyped(keep, cifW());
   if(!over.length) return;
   const nx = CIF.rows[ri+1];
   if(nx && nx.k === 'row' && nx.typed && !nx.s.length && !(nx.typed.sec || []).some(m=>m.x < 40 && false)){
     putBars(ri+1, over.concat(rowBarsFull(ri+1).bars));
   } else {
-    CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], 240) });
+    CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], cifW()) });
     putBars(ri+1, over);
   }
 }
@@ -12719,6 +12761,7 @@ function openMeasureTools(ri, x0){
     ${btn('mtRep','🔁 Repetir este compás… (×N)')}
     ${btn('mtMulti','📐 Varios compases: copiar, repetir, transponer, eliminar…')}
     ${btn('mtSecCopy','📋 Copiar la sección de este compás')}${window.__secClip ? btn('mtSecPaste','📥 Pegar la sección copiada después de esta sección') : ''}
+    ${btn('mtNote','📝 Nota debajo de este compás')}
     ${k > 0 ? btn('mtBrk','↵ Empezar línea nueva desde este compás') : ''}
     ${btn('mtMerge','⇢ Unir con el siguiente (quedan los dos acordes en uno)')}
     ${btn('mtLine','☰ Repetir esta línea (la duplica abajo)')}
@@ -12759,6 +12802,7 @@ function openMeasureTools(ri, x0){
   };
   $('mtSecCopy').addEventListener('click', ()=>{ const i = secIdxHere(); closeSheet(); if(i < 0){ toast('No encontré la sección'); return; } cifSecCopy(i); });
   if($('mtSecPaste')) $('mtSecPaste').addEventListener('click', ()=>{ const i = secIdxHere(); closeSheet(); if(i < 0){ toast('No encontré la sección'); return; } cifSecPaste(i); });
+  $('mtNote').addEventListener('click', ()=>{ closeSheet(); cifNoteSheet(ri, k); });
   if($('mtBrk')) $('mtBrk').addEventListener('click', ()=>{ closeSheet(); cifBreakLine(ri, k); toast('Línea nueva desde ese compás'); });
   $('mtMulti').addEventListener('click', ()=>{
     const maxN = bars.length - k; let N = Math.min(2, maxN);
@@ -13107,7 +13151,7 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
     if(differs){ if(inkPending) sheetOutdated = true; else c = null; }
   }
   if(!c){
-    if(chartTxt){ try{ c = cifFromChart(parseChartText(chartTxt)); }catch(e){ c = null; } }
+    if(chartTxt){ try{ c = cifFromChart(parseChartText(chartTxt), SONG && SONG.cif && SONG.cif.bpl); }catch(e){ c = null; } }
     if(!c){
       const key = ui.editingSongId || 'nueva';
       if(!SONG){ if(window.__cifDraftKey !== key){ window.__cifDraft = { rows:[] }; window.__cifDraftKey = key; } c = window.__cifDraft; }
@@ -13132,13 +13176,13 @@ function openCif(){ try{ KB.on = false; KB.ri = -1; $('cifScreen').classList.rem
   READY = true;
   if(sheetOutdated){
     setTimeout(()=> confirmSheet('La tabla de esta canción es distinta', 'Hay una tabla guardada que todavía no está en la hoja, y en la hoja quedó algo escrito a lápiz sin pasar. ¿Traer la tabla? Lo escrito a lápiz sin pasar se pierde.', ()=>{
-      try{ CIF = cifFromChart(parseChartText(chartTxt)); STACK = []; SI = -1; snap(); renderAll(); snap(); cifSave(); }catch(e){}
+      try{ CIF = cifFromChart(parseChartText(chartTxt), CIF && CIF.bpl); STACK = []; SI = -1; snap(); renderAll(); snap(); cifSave(); }catch(e){}
       closeSheet(); toast('Traje la tabla a la hoja');
     }, 'Traer la tabla'), 250);
   }
 }
 function applyCifFont(){ try{ waitLabel(); }catch(e){} $('cifScreen').classList.toggle('f-clasica', (state.settings && state.settings.cifFont) === 'clasica'); }
-const CIF_VER = 'v138';
+const CIF_VER = 'v139';
 /* ---- Modo cifrado: lista de canciones → hoja (leer/tocar o escribir) ---- */
 function cifPersist(){
   return; // ahora se pregunta al salir (¿guardar los cambios?)
@@ -13171,7 +13215,7 @@ function cifOpenLyrics(){
   const go = (replace)=>{
     const gen = generateChartFromLyrics($('clTxt').value);
     if(!gen.sections.length){ toast('No encontré acordes en ese texto'); return; }
-    const c = cifFromChart(gen);
+    const c = cifFromChart(gen, CIF && CIF.bpl);
     const hasAny = CIF.rows.some(r=>r.k==='sec' || (r.s && r.s.length) || r.typed);
     const doIt = ()=>{
       if(replace) CIF.rows = c.rows; else CIF.rows.push(...c.rows);
@@ -13353,6 +13397,7 @@ function cifMoreRun(mid){
     }
     if(mid === '@lyrpaste'){ if(ui.editingSongId) window.__lyrPaste(ui.editingSongId); return; }
     if(mid === '@info'){ cifOpenInfo(); return; }
+    if(mid === '@bpl'){ cifBplSheet(); return; }
     if(mid === '@pdf'){
       const sz = state.settings.cifPdf || 's2';
       const opt = (v,l,d)=>`<button class="btn${sz === v ? ' primary' : ''}" data-sz="${v}" style="text-align:left; padding:14px 16px; width:100%; margin-bottom:8px;"><b>${l}</b><br><small style="opacity:.75">${d}</small></button>`;
@@ -13391,7 +13436,7 @@ function cifMoreRun(mid){
   $(mid).click();
 }
 $('btnCifMenuBar').addEventListener('click', ()=> cifMenu('Compases', [['@bar_add','＋ Agregar un compás al final'],['@bar_pct','% Repetir el compás anterior'],['@bar_line','⧉ Repetir la línea anterior'],['btnCifCopy','⧉ Copiar la línea anterior en la línea vacía'],['@sec_copy','📋 Copiar una sección entera'],['@sec_paste','📥 Pegar la sección copiada…'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@order','🔎 Ver en qué orden toca']]));
-$('btnCifMenuSong').addEventListener('click', ()=> cifMenu('Canción', [['@info','ℹ️ Datos: nombre, tono, BPM, capo'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)']]));
+$('btnCifMenuSong').addEventListener('click', ()=> cifMenu('Canción', [['@info','ℹ️ Datos: nombre, tono, BPM, capo'],['@bpl','▦ Compases por línea'],['@transpose','🎚 Cambiar tono / simplificar acordes'],['@spell','♯♭ Pasar a sostenidos / bemoles'],['@rehar','🎼 Rearmonizar (crea una copia)'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)']]));
 $('btnCifMenuExp').addEventListener('click', ()=> cifMenu('Exportar', [['@pdf','📄 PDF de esta hoja'],['@exp_ireal','🎹 A iReal Pro (esta canción)'],['@exp_json','📦 Archivo de la canción (JSON)']]));
 $('btnCifMore').addEventListener('click', ()=>{
   cifMenu('Más opciones', [['btnCifTrain','✍️ Mi letra: enseñarle cómo escribís'],['btnCifWait','⏱ Espera antes de leer: '+$('btnCifWait').textContent],['btnCifFont','Aa Tipo de letra (manuscrita / clásica)'],['btnCifPlaySet','⚙ Ajustes del reproductor'],['btnCifKeys','⌨️ Escribir en la tabla (modo libre)'],['@lyrics','📥 Traer desde una letra con acordes'],['@lyrpaste','📝 Letra para modo cantante (buscar y pegar)'],['@compact','♻️ Compactar repetidos (% y ×N)'],['@pdf','📄 Exportar esta hoja a PDF']]);
@@ -13412,12 +13457,12 @@ const KB_KEYS = {
   q:[['m','m'],['7','7'],['maj7','maj7'],['m7','m7'],['6','6'],['5','5'],['dim','dim'],['aug','aug'],['sus2','sus2'],['sus4','sus4'],['ø','m7b5'],['°7','dim7']],
   e:[['9','9'],['11','11'],['13','13'],['add9','add9'],['♭5','b5'],['♯5','#5'],['♭9','b9'],['♯9','#9'],['♯11','#11'],['♭13','b13'],['(','('],[')',')']],
   s:[['N.C.','N.C.'],['%','%'],['§ Sección','@sec'],['+ Compás','@bar'],['↵ Línea nueva','@line'],['🔁 Repetir ×N','@rep']],
-  x:[['📋 Copiar compás','@cp1'],['📋 Copiar línea','@cpl'],['✂ Cortar compás','@cut'],['📥 Pegar después','@pasteA'],['📥 Pegar antes','@pasteB'],['🗑 Borrar compás','@delbar'],['⌦ Borrar raya final','@delend'],['⌫ Borrar raya inicial','@delstart']]
+  x:[['📋 Copiar compás','@cp1'],['📋 Copiar línea','@cpl'],['✂ Cortar compás','@cut'],['📥 Pegar después','@pasteA'],['📥 Pegar antes','@pasteB'],['🗑 Borrar compás','@delbar'],['📝 Nota del compás','@note'],['▦ Compases por línea','@bpl'],['⌦ Borrar raya final','@delend'],['⌫ Borrar raya inicial','@delstart']]
 };
 const kbEmpty = ()=>({ items:[], blank:true, n0:1, n1:1, rc1:0 });
 const kbTokOk = t=> t === '%' || t === 'N.C.' || cifChordOk(t);
 function kbBarsAt(ri){ const r = CIF.rows[ri]; if(!r || r.k !== 'row') return null; const f = rowBarsFull(ri); try{ f.ts0 = tsOfRow(ri); }catch(e){} return f; }
-function kbEnsure(ri){ const r = CIF.rows[ri]; if(!r) return false; let f = kbBarsAt(ri); if(!f || !f.bars.length){ putBars(ri, [kbEmpty(), kbEmpty(), kbEmpty(), kbEmpty()]); } return true; }
+function kbEnsure(ri){ const r = CIF.rows[ri]; if(!r) return false; let f = kbBarsAt(ri); if(!f || !f.bars.length){ putBars(ri, Array.from({length:cifBpl()}, kbEmpty)); } return true; }
 function kbSlotsOf(f, b){
   const q = timeSigSlots((b && b.ts) || (f.ts0 || '')), base = (f.beats || q.quarterSlots || 4);
   let tot = base; (b ? b.items : []).forEach(it=>{ if((it.tot||base) > tot) tot = it.tot; });
@@ -13459,9 +13504,10 @@ function kbPanel(){
   const keys = KB_KEYS[KB.tab] || [];
   $('cifKbKeys').innerHTML = keys.map(k=>`<button type="button" class="btn" data-kk="${k[1]}">${k[0]}</button>`).join('');
   document.querySelectorAll('#cifKbTabs [data-kt]').forEach(t=> t.classList.toggle('primary', t.dataset.kt === KB.tab));
-  { const bs = f ? f.bars : [], pv = bs[KB.k-1], nx = bs[KB.k+1], st = b ? Math.max(b.n0||1, pv ? (pv.n1||1) : 1) : 1, en = b ? Math.max(b.n1||1, nx ? (nx.n0||1) : 1) : 1;
-    $('cifKbS').textContent = '┃ Inicio: ' + (st > 1 ? 'doble' : 'simple');
-    $('cifKbE').textContent = 'Final ┃: ' + (en > 1 ? 'doble' + (b && b.rc1 >= 2 ? ' ×' + b.rc1 : '') : 'simple'); }
+  { const bs = f ? f.bars : [], nm = ['','simple','doble','gruesa'];
+    $('cifKbS').textContent = '┃ Inicio: ' + (b ? nm[kbLineType(bs, KB.k)] : 'simple');
+    const te = b ? kbLineType(bs, KB.k+1) : 1;
+    $('cifKbE').textContent = 'Final ┃: ' + nm[te] + (te === 2 && b && b.rc1 >= 2 ? ' ×' + b.rc1 : ''); }
   $('cifKbSub').textContent = KB.tot === KB.base ? '♩ Pulsos' : (KB.tot === (KB.q && KB.q.eighthSlots) ? '♪ Corcheas' : '♬ Semicorcheas');
   $('cifKbNat').textContent = KB.native ? '🎹 Acordes' : 'ABC ⌨️';
 }
@@ -13487,11 +13533,11 @@ function kbMove(dir, lastSlot){
   if(idx >= 0 && idx < all.length-1){ kbSelect(all[idx+1][0], all[idx+1][1]); return; }
   // al final: agregar un compás nuevo
   const f = kbBarsAt(KB.ri); if(!f) return;
-  if(f.bars.length < 4){ f.bars.push(kbEmpty()); putBars(KB.ri, f.bars); snap(); cifSave(); renderRowAt(KB.ri); kbSelect(KB.ri, f.bars.length-1); return; }
+  if(f.bars.length < cifBpl()){ f.bars.push(kbEmpty()); putBars(KB.ri, f.bars); snap(); cifSave(); renderRowAt(KB.ri); kbSelect(KB.ri, f.bars.length-1); return; }
   kbNewLineAfter(KB.ri, []);
 }
 function kbNewLineAfter(ri, tail){
-  CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], 240) });
+  CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], cifW()) });
   putBars(ri+1, tail.length ? tail : [kbEmpty()]);
   snap(); cifSave(); renderAll(); kbSelect(ri+1, 0);
 }
@@ -13501,7 +13547,7 @@ function cifBreakLine(ri, k, quiet){
   if(k <= 0){ if(!quiet) toast('Ese compás ya está al principio de la línea'); return false; }
   const head = f.bars.slice(0, k), tail = f.bars.slice(k);
   putBars(ri, head);
-  CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], 240) });
+  CIF.rows.splice(ri+1, 0, { k:'row', s:[], typed:layoutTyped([], cifW()) });
   putBars(ri+1, tail);
   snap(); cifSave(); renderAll(); return true;
 }
@@ -13529,14 +13575,15 @@ function kbBarEdit(fn){
   const f = kbBarsAt(KB.ri); if(!f || !f.bars[KB.k]){ toast('Tocá un compás de la hoja primero'); return; }
   window.__kbB = f.bars; fn(f.bars[KB.k]); putBars(KB.ri, f.bars); snap(); cifSave(); renderRowAt(KB.ri); updateInfo(); kbDrawSel(); kbPanel();
 }
-function kbSetLine(bars, idx, n, rc){   // la raya entre el compás idx-1 y el idx es una sola: se cambian los dos lados
-  const L = bars[idx-1], R = bars[idx];
-  if(L){ L.n1 = n; L.rc1 = n > 1 ? (rc||0) : 0; }
-  if(R){ R.n0 = n; }
+function kbLineType(bs, idx){ const L = bs[idx-1], R = bs[idx], n = Math.max(L ? (L.n1||1) : 1, R ? (R.n0||1) : 1); return n > 1 ? 2 : (((L && L.th1) || (R && R.th0)) ? 3 : 1); }
+function kbSetLine(bars, idx, t, rc){   // la raya entre el compás idx-1 y el idx es una sola: se cambian los dos lados. t: 1 simple, 2 doble, 3 gruesa
+  const L = bars[idx-1], R = bars[idx], n = t === 2 ? 2 : 1, th = t === 3 ? 1 : 0;
+  if(L){ L.n1 = n; L.rc1 = n > 1 ? (rc||0) : 0; L.th1 = th; }
+  if(R){ R.n0 = n; R.th0 = th; }
 }
-function kbBarLine(){ kbBarEdit(b=>{ const bs = window.__kbB, idx = KB.k+1, cur = Math.max(b.n1||1, (bs[idx] && bs[idx].n0)||1); kbSetLine(bs, idx, cur > 1 ? 1 : 2, 0); }); }
-function kbBarStart(){ kbBarEdit(b=>{ const idx = KB.k, bs = window.__kbB, cur = Math.max(b.n0||1, (bs[idx-1] && bs[idx-1].n1)||1); kbSetLine(bs, idx, cur > 1 ? 1 : 2, 0); }); }
-function kbRepeat(){ kbBarEdit(b=>{ const bs = window.__kbB, idx = KB.k+1; if((b.n1||1) < 2 || !(b.rc1 >= 2)) kbSetLine(bs, idx, 2, 2); else if(b.rc1 < 5) kbSetLine(bs, idx, 2, b.rc1+1); else kbSetLine(bs, idx, 1, 0); }); }
+function kbBarLine(){ kbBarEdit(b=>{ const bs = window.__kbB, idx = KB.k+1; kbSetLine(bs, idx, kbLineType(bs, idx) % 3 + 1, 0); }); }
+function kbBarStart(){ kbBarEdit(b=>{ const bs = window.__kbB, idx = KB.k; kbSetLine(bs, idx, kbLineType(bs, idx) % 3 + 1, 0); }); }
+function kbRepeat(){ kbBarEdit(b=>{ const bs = window.__kbB, idx = KB.k+1; if(kbLineType(bs, idx) !== 2 || !(b.rc1 >= 2)) kbSetLine(bs, idx, 2, 2); else if(b.rc1 < 5) kbSetLine(bs, idx, 2, b.rc1+1); else kbSetLine(bs, idx, 1, 0); }); }
 function kbSlotMove(dir){
   const ns = KB.slot + dir;
   if(ns >= 0 && ns < KB.tot){ KB.slot = ns; kbDrawSel(); kbPanel(); return; }
@@ -13555,8 +13602,8 @@ function kbReflow(r0){
   for(let g=0; g<300; g++){
     const A = kbBarsAt(r), nx = CIF.rows[r+1]; if(!A || !nx || nx.k !== 'row' || !nx.typed || nx.s.length) break;
     const B = kbBarsAt(r+1); if(!B || !B.bars.length || B.bars[0].sec) break;
-    if(A.bars.length >= 4) break;
-    while(A.bars.length < 4 && B.bars.length && !B.bars[0].sec) A.bars.push(B.bars.shift());
+    if(A.bars.length >= cifBpl()) break;
+    while(A.bars.length < cifBpl() && B.bars.length && !B.bars[0].sec) A.bars.push(B.bars.shift());
     putBars(r, A.bars);
     if(!B.bars.length) CIF.rows.splice(r+1, 1); else { putBars(r+1, B.bars); r++; }
   }
@@ -13592,6 +13639,8 @@ function kbInsert(v){
   if(v === '@delend'){ kbMergeAt(KB.k); return; }
   if(v === '@delstart'){ kbMergeAt(KB.k-1); return; }
   if(v === '@delbar'){ kbDelBar(); return; }
+  if(v === '@note'){ if(KB.k >= 0) cifNoteSheet(KB.ri, KB.k); return; }
+  if(v === '@bpl'){ cifBplSheet(); return; }
   if(v === '@cp1'){ kbCopy(false); return; }
   if(v === '@cpl'){ kbCopy(true); return; }
   if(v === '@cut'){ kbCut(); return; }
@@ -13643,7 +13692,7 @@ window.__kbTap = function(ri, px){   // llamado al tocar la hoja con el teclado 
   if(!KB.on) return false;
   kbEnsure(ri); const f = kbBarsAt(ri); if(!f || !f.bars.length) return false;
   let k = f.ivs.findIndex(iv=> px >= iv.x0 && px < iv.x1);
-  if(k < 0){ const last = f.ivs[f.ivs.length-1]; if(px >= last.x1 && f.bars.length < 4){ f.bars.push(kbEmpty()); putBars(ri, f.bars); renderRowAt(ri); k = f.bars.length-1; } else k = px < f.ivs[0].x0 ? 0 : f.bars.length-1; }
+  if(k < 0){ const last = f.ivs[f.ivs.length-1]; if(px >= last.x1 && f.bars.length < cifBpl()){ f.bars.push(kbEmpty()); putBars(ri, f.bars); renderRowAt(ri); k = f.bars.length-1; } else k = px < f.ivs[0].x0 ? 0 : f.bars.length-1; }
   const g = kbBarsAt(ri), iv = g.ivs[k]; let slot = 0;
   if(ri === KB.ri && k === KB.k) slot = Math.max(0, Math.min(KB.tot-1, Math.floor((px - iv.x0) / Math.max(1, iv.x1 - iv.x0) * KB.tot)));
   else { const m = kbSlotsOf(g, g.bars[k]); slot = Math.max(0, Math.min(m.tot-1, Math.floor((px - iv.x0) / Math.max(1, iv.x1 - iv.x0) * m.tot))); }
